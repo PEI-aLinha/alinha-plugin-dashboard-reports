@@ -1,5 +1,7 @@
 package pt.alinha.dashboardreports.internal.readmodel
 
+import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceStrength
 import pt.alinha.pluginapi.TenantId
 import java.time.Instant
 import java.util.UUID
@@ -7,7 +9,8 @@ import java.util.UUID
 /**
  * What the read models are built from (dashboard-reports#2). This plugin's own copies of the other plugins' domain
  * events, with the fields the projection uses: the listeners turn each real event into one of these, so the
- * projection, its replay and its tests do not depend on where the real event classes live.
+ * projection, its replay and its tests do not depend on where the real event classes live. Only the fields a read
+ * model query reads: the rest is read through the publishing plugin's api.
  */
 sealed interface ProjectionEvent {
     val tenantId: TenantId
@@ -27,8 +30,6 @@ data class AssessmentWasEvaluated(
 data class RoadmapWasValidated(
     override val tenantId: TenantId,
     val assessmentId: UUID,
-    val roadmapId: UUID,
-    val validatedBy: String,
     override val occurredAt: Instant,
 ) : ProjectionEvent
 
@@ -45,15 +46,14 @@ data class EvidenceWasCollected(
     val provider: String,
     val evidenceId: UUID,
     val controlIds: Set<String>,
-    val outcome: String,
-    val strength: String,
+    val outcome: EvidenceOutcome,
+    val strength: EvidenceStrength,
     override val occurredAt: Instant,
 ) : ProjectionEvent
 
 /** From organization's `ConsultantAssigned` (organization#5). */
 data class ConsultantWasAssigned(
     override val tenantId: TenantId,
-    val organizationId: UUID,
     val consultantId: String,
     override val occurredAt: Instant,
 ) : ProjectionEvent

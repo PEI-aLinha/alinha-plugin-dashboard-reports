@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.dashboardreports.internal.traceability.EvidenceIndex
 import pt.alinha.dashboardreports.internal.traceability.EvidenceRef
+import pt.alinha.pluginapi.EvidenceOutcome
 import java.time.Instant
 import java.util.UUID
 
@@ -17,7 +18,7 @@ data class FrameworkSummary(
     val validatedAt: Instant?,
 )
 
-data class EvidenceSummary(val satisfied: Int, val notSatisfied: Int, val lastCollectedAt: Instant?)
+data class EvidenceSummary(val satisfied: Long, val notSatisfied: Long, val lastCollectedAt: Instant?)
 
 /** The per-organization compliance summary (dashboard-reports#2), for the dashboards (#3, #4) and the PDF (#5). */
 data class ComplianceSummary(
@@ -40,25 +41,23 @@ class ComplianceSummaryQuery(
 ) : EvidenceIndex {
 
     @Transactional(readOnly = true)
-    fun summary(): ComplianceSummary {
-        val entries = evidence.findAllBy()
-        return ComplianceSummary(
-            frameworks = latestPerFramework(),
-            risks = risks.countBy(),
-            evidence = EvidenceSummary(
-                satisfied = entries.count { it.outcome == SATISFIED },
-                notSatisfied = entries.count { it.outcome != SATISFIED },
-                lastCollectedAt = entries.maxOfOrNull { it.collectedAt },
-            ),
-            consultantId = consultants.findFirstBy()?.consultantId,
-        )
-    }
+    fun summary(): ComplianceSummary = ComplianceSummary(
+        frameworks = latestPerFramework(),
+        risks = risks.countBy(),
+        // Counted in the database: the summary never loads the evidence rows.
+        evidence = EvidenceSummary(
+            satisfied = evidence.countByOutcome(EvidenceOutcome.SATISFIED),
+            notSatisfied = evidence.countByOutcome(EvidenceOutcome.NOT_SATISFIED),
+            lastCollectedAt = evidence.lastCollectedAt(),
+        ),
+        consultantId = consultants.findFirstBy()?.consultantId,
+    )
 
     /** For the traceability view: the collected evidence of the current tenant, by control id. */
     @Transactional(readOnly = true)
     override fun byControl(): Map<String, List<EvidenceRef>> =
         evidence.findAllBy()
-            .flatMap { e -> e.controlIds.map { it to EvidenceRef(e.provider, e.evidenceId, e.outcome, e.strength, e.collectedAt) } }
+            .flatMap { e -> e.controlIds.map { it to EvidenceRef(e.provider, e.evidenceId, e.outcome.name, e.strength.name, e.collectedAt) } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, refs) -> refs.sortedByDescending { it.collectedAt } }
 
@@ -78,8 +77,4 @@ class ComplianceSummaryQuery(
                 )
             }
             .sortedBy { it.framework }
-
-    private companion object {
-        const val SATISFIED = "SATISFIED"
-    }
 }

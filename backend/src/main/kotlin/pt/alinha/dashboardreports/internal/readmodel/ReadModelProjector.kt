@@ -13,6 +13,10 @@ import java.util.UUID
  * Idempotent and order-independent: a key that already exists is updated, never inserted twice, and each event only
  * moves its own columns forward in time (see ReadModelEntities.kt). So redelivery, out-of-order delivery and a replay
  * all end in the same rows.
+ *
+ * Concurrent deliveries for the same row: the one that commits second fails, with an optimistic lock failure (a row
+ * both updated, @Version) or a unique-key violation (a row both inserted). The listener must not swallow it: the
+ * Modulith event publication then stays incomplete and is delivered again, and the retry sees the committed row.
  */
 @Component
 class ReadModelProjector(
@@ -30,7 +34,7 @@ class ReadModelProjector(
             is AssessmentWasEvaluated -> assessmentRow(event.assessmentId).evaluated(event)
             is RoadmapWasValidated -> assessmentRow(event.assessmentId).validated(event)
             is RiskWasRegistered -> if (!risks.existsByRiskId(event.riskId)) {
-                risks.save(RiskEntryEntity(UUID.randomUUID(), event.riskId, event.occurredAt))
+                risks.save(RiskEntryEntity(UUID.randomUUID(), event.riskId))
             }
             is EvidenceWasCollected -> evidence.findOneByProviderAndEvidenceId(event.provider, event.evidenceId)
                 ?.collected(event)
