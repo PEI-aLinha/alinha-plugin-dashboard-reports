@@ -42,7 +42,7 @@ class ReadModelListeners(
     @Async
     @TransactionalEventListener(fallbackExecution = true)
     fun on(event: AssessmentEvaluated) = project(event) {
-        val superseded = assessments.existsByFrameworkAndEvaluatedAtAfter(event.framework, event.occurredAt)
+        val superseded = assessments.existsByFrameworkAndEvaluatedAtAfter(event.framework, event.occurredAt.asStored())
         val evaluation = evaluations.ifAvailable?.takeUnless { superseded }?.latest(event.framework)
             ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
         AssessmentWasEvaluated(

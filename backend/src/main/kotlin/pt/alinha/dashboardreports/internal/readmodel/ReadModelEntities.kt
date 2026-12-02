@@ -28,7 +28,7 @@ import java.util.UUID
  */
 
 /** An event's instant at the precision PostgreSQL keeps, so that a redelivery compares equal to the stored value. */
-private fun Instant.asStored(): Instant = truncatedTo(ChronoUnit.MICROS)
+internal fun Instant.asStored(): Instant = truncatedTo(ChronoUnit.MICROS)
 
 /** What one collection says about a piece of evidence. */
 private data class Collection(val outcome: EvidenceOutcome, val strength: EvidenceStrength, val controls: String)
