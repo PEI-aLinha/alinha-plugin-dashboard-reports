@@ -80,19 +80,17 @@ class PortfolioIntegrationTest {
     }
 
     @Test
-    fun `an evaluated assessment whose roadmap is not validated is a pending validation, until it is`() {
-        val assessment = UUID.randomUUID()
-        deliver(client, evaluated(client, assessment, "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+    fun `pending validations are unavailable until a listener projects RoadmapValidated`() {
+        deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
 
-        asConsultant(client.value).andExpect { jsonPath("$.items[0].pendingValidations") { value(1) } }
-
-        deliver(client, RoadmapWasValidated(client, assessment, T0.plusSeconds(60)))
-
-        asConsultant(client.value).andExpect { jsonPath("$.items[0].pendingValidations") { value(0) } }
+        asConsultant(client.value).andExpect {
+            jsonPath("$.items[0].pendingValidations") { value(0) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.hasItem("pendingValidations")) }
+        }
     }
 
     @Test
-    fun `the latest evaluation gives the figures, and each framework's latest roadmap may wait for validation`() {
+    fun `the latest evaluation gives the figures`() {
         deliver(
             client,
             evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.4, gaps = 9),
@@ -102,7 +100,6 @@ class PortfolioIntegrationTest {
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].coverage") { value(0.9) }
             jsonPath("$.items[0].openGaps") { value(1) }
-            jsonPath("$.items[0].pendingValidations") { value(2) }
             jsonPath("$.items[0].lastAssessedAt") { value("2026-11-20T11:00:00Z") }
         }
     }
@@ -113,7 +110,7 @@ class PortfolioIntegrationTest {
 
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].coverage") { value(null as Any?) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps", "overdueActions")) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps", "pendingValidations", "overdueActions")) }
         }
     }
 
@@ -123,7 +120,7 @@ class PortfolioIntegrationTest {
 
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].overdueActions") { value(0) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.contains("overdueActions")) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("pendingValidations", "overdueActions")) }
         }
     }
 
