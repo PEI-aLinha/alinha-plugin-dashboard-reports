@@ -7,9 +7,13 @@ import type { AuditEventDto } from '@alinha/api-client'
  * When a plugin starts recording a new action, add its label here.
  */
 const ACTIONS: Record<string, string> = {
-  'organization.registered': 'Registou a organização',
-  'organization.updated': 'Alterou os dados da organização',
+  // Organization account and team (core.tenant)
   'tenant.provisioned': 'Criou a conta da organização',
+  'tenant.consultant_assigned': 'Atribuiu um consultor à organização',
+  'tenant.invitation-created': 'Convidou uma pessoa para a equipa',
+  'tenant.invitation-revoked': 'Cancelou um convite',
+  'tenant.invitation-accepted': 'Aceitou o convite e entrou na equipa',
+  'tenant.member-removed': 'Retirou uma pessoa da equipa',
   'tenant_secret.put': 'Guardou as credenciais de um fornecedor',
   'tenant_secret.delete': 'Apagou as credenciais de um fornecedor',
   // Background work the core sends to the workers (core.jobs, docs/jobs.md).
@@ -18,14 +22,79 @@ const ACTIONS: Record<string, string> = {
   'job.retried': 'Uma tarefa automática falhou e vai ser repetida',
   'job.failed': 'Uma tarefa automática falhou',
   'job.dead': 'Uma tarefa automática não foi entregue',
+  // Organization
+  'organization.registered': 'Registou a organização',
+  'organization.updated': 'Alterou os dados da organização',
+  'organization.scope-answered': 'Respondeu às perguntas de âmbito',
+  'organization.nis2-classification-changed': 'A classificação NIS2 mudou',
+  'organization.qualification-registered': 'Registou a qualificação do CNCS',
+  'organization.qualification-corrected': 'Corrigiu a qualificação do CNCS',
+  'organization.task-assigned': 'Atribuiu uma tarefa',
+  'organization.task-unassigned': 'Retirou uma tarefa',
+  'organization.task-completed': 'Concluiu uma tarefa',
+  // Assessment
+  'assessment.started': 'Começou a avaliação',
+  'assessment.answer.saved': 'Respondeu a uma pergunta da avaliação',
+  'assessment.submitted': 'Submeteu a avaliação',
+  'assessment.evaluated': 'A avaliação foi analisada',
+  // Assets, critical services and risks
+  'asset.created': 'Juntou um ativo',
+  'asset.updated': 'Alterou um ativo',
+  'asset.deleted': 'Apagou um ativo',
+  'critical_service.created': 'Juntou um serviço crítico',
+  'critical_service.updated': 'Alterou um serviço crítico',
+  'critical_service.deleted': 'Apagou um serviço crítico',
+  'risk.registered': 'Registou um risco',
+  'risk.updated': 'Alterou um risco',
+  // Notifications
+  'email.queue': 'Enviou um email',
+  // Code repository
+  'code-repository.app-install-started': 'Começou a ligar o repositório de código',
+  'code-repository.app-install-refused': 'A ligação ao repositório de código foi recusada',
+  'code-repository.connected': 'Ligou o repositório de código',
+  'code-repository.reconfigured': 'Alterou a ligação ao repositório de código',
+  'code-repository.disconnected': 'Desligou o repositório de código',
+  'code-repository.assigned': 'Atribuiu a ligação do repositório a uma pessoa',
+  'code-repository.unassigned': 'Retirou a ligação do repositório a uma pessoa',
+  'code-repository.collection-requested': 'Pediu uma verificação do repositório de código',
+  'code-repository.collection-scheduled': 'Agendou uma verificação do repositório de código',
+  'code-repository.collection-failed': 'A verificação do repositório de código falhou',
+  'code-repository.evidence-collected': 'Recolheu evidências do repositório de código',
+  // External surface
+  'external-surface.activated': 'Ativou a verificação do site e domínio',
+  'external-surface.deactivated': 'Desativou a verificação do site e domínio',
+  'external-surface.hosts-changed': 'Alterou os endereços a verificar',
+  'external-surface.collection-requested': 'Pediu uma verificação do site e domínio',
+  'external-surface.collection-scheduled': 'Agendou uma verificação do site e domínio',
+  'external-surface.collection-failed': 'A verificação do site e domínio falhou',
+  'external-surface.evidence-collected': 'Recolheu evidências do site e domínio',
 }
 
 /** Entity types, for the "Sobre" column and the filter. */
 export const ENTITY_TYPES: Record<string, string> = {
   organization: 'Dados da organização',
   tenant: 'Conta da organização',
+  invitation: 'Convites',
+  member: 'Equipa',
+  task: 'Tarefas',
+  applicability: 'Âmbito regulatório',
+  'cncs-qualification': 'Qualificação do CNCS',
+  assessment: 'Avaliação',
+  asset: 'Ativos',
+  critical_service: 'Serviços críticos',
+  risk: 'Riscos',
+  email: 'Emails',
   provider_credential: 'Credenciais de fornecedor',
+  code_repository_connection: 'Ligação ao repositório de código',
+  code_repository_assignment: 'Responsável pelo repositório de código',
+  external_surface: 'Site e domínio',
   job: 'Tarefas automáticas',
+}
+
+/** Provider ids in `details.provider` (plugin ids, `secret/tenants/<tenant>/providers/<id>`). */
+const PROVIDERS: Record<string, string> = {
+  'code-repository': 'repositório de código',
+  'external-surface': 'superfície externa',
 }
 
 /** Job types in `details.type` of `job.*` entries (`contracts/jobs/`). */
@@ -77,7 +146,8 @@ export function detailsText(event: Pick<AuditEventDto, 'action' | 'details'>): s
     const names = [...new Set(changed.filter((f): f is string => typeof f === 'string').map((f) => FIELDS[f] ?? 'outros dados'))]
     if (names.length > 0) return `Mudou: ${joinPt(names)}.`
   }
-  if (typeof details.provider === 'string') return `Fornecedor: ${details.provider}.`
+  // Never the provider's id: one this page does not know yet reads "outro fornecedor" (#24).
+  if (typeof details.provider === 'string') return `Fornecedor: ${PROVIDERS[details.provider] ?? 'outro fornecedor'}.`
   if (event.action.startsWith('job.') && typeof details.type === 'string') {
     return `Tarefa: ${JOB_TYPES[details.type] ?? 'outra tarefa'}.`
   }

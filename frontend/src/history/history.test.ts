@@ -87,9 +87,9 @@ describe('invalidRange', () => {
 describe('labels', () => {
   it('names known actions and entities, and never shows a raw code for unknown ones', () => {
     expect(actionLabel('organization.updated')).toBe('Alterou os dados da organização')
-    expect(actionLabel('risk.created')).toBe('Outra alteração')
+    expect(actionLabel('not.recorded-yet')).toBe('Outra alteração')
     expect(entityLabel('organization')).toBe('Dados da organização')
-    expect(entityLabel('risk')).toBe('Outro')
+    expect(entityLabel('not_recorded_yet')).toBe('Outro')
   })
 
   it('names the platform and the signed-in person; other people stay anonymous until #75', () => {
@@ -119,8 +119,72 @@ describe('labels', () => {
   })
 
   it('shows the provider for credentials, and nothing when there are no details', () => {
-    expect(detailsText({ action: 'tenant_secret.put', details: { provider: 'github' } })).toBe('Fornecedor: github.')
+    expect(detailsText({ action: 'tenant_secret.put', details: { provider: 'code-repository' } })).toBe(
+      'Fornecedor: repositório de código.',
+    )
+    expect(detailsText({ action: 'tenant_secret.put', details: { provider: 'external-surface' } })).toBe(
+      'Fornecedor: superfície externa.',
+    )
+    // A provider this page does not know yet is never shown by its id (#24).
+    expect(detailsText({ action: 'tenant_secret.put', details: { provider: 'acme-siem' } })).toBe('Fornecedor: outro fornecedor.')
     expect(detailsText({ action: 'tenant.provisioned', details: {} })).toBeNull()
     expect(detailsText({ action: 'organization.updated', details: { changed: [] } })).toBeNull()
   })
+})
+
+/**
+ * Every action and entity type the core and the MVP plugins record today (`AuditTrail.record(` on each repo's main).
+ * When a plugin records a new one, add it here and its label in labels.ts (#24).
+ */
+const RECORDED_ACTIONS = [
+  // core
+  'tenant.provisioned', 'tenant.consultant_assigned', 'tenant.invitation-created', 'tenant.invitation-revoked',
+  'tenant.invitation-accepted', 'tenant.member-removed', 'tenant_secret.put', 'tenant_secret.delete',
+  'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead',
+  // organization
+  'organization.registered', 'organization.updated', 'organization.scope-answered',
+  'organization.nis2-classification-changed', 'organization.qualification-registered',
+  'organization.qualification-corrected', 'organization.task-assigned', 'organization.task-unassigned',
+  'organization.task-completed',
+  // assessment
+  'assessment.started', 'assessment.answer.saved', 'assessment.submitted', 'assessment.evaluated',
+  // risk-assets
+  'asset.created', 'asset.updated', 'asset.deleted', 'critical_service.created', 'critical_service.updated',
+  'critical_service.deleted', 'risk.registered', 'risk.updated',
+  // notifications
+  'email.queue',
+  // code-repository
+  'code-repository.app-install-started', 'code-repository.app-install-refused', 'code-repository.connected',
+  'code-repository.reconfigured', 'code-repository.disconnected', 'code-repository.assigned',
+  'code-repository.unassigned', 'code-repository.collection-requested', 'code-repository.collection-scheduled',
+  'code-repository.collection-failed', 'code-repository.evidence-collected',
+  // external-surface
+  'external-surface.activated', 'external-surface.deactivated', 'external-surface.hosts-changed',
+  'external-surface.collection-requested', 'external-surface.collection-scheduled',
+  'external-surface.collection-failed', 'external-surface.evidence-collected',
+]
+
+const RECORDED_ENTITIES = [
+  'tenant', 'invitation', 'member', 'provider_credential', 'job', 'organization', 'applicability',
+  'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
+  'code_repository_connection', 'code_repository_assignment', 'external_surface',
+]
+
+describe('every recorded action and entity has a label (#24)', () => {
+  it.each(RECORDED_ACTIONS)('%s', (action) => {
+    expect(actionLabel(action)).not.toBe('Outra alteração')
+  })
+
+  it.each(RECORDED_ENTITIES)('entity %s', (entity) => {
+    expect(entityLabel(entity)).not.toBe('Outro')
+  })
+
+  it('names the assessment steps in plain words', () => {
+    expect(actionLabel('assessment.submitted')).toBe('Submeteu a avaliação')
+  })
+})
+
+it('the entity filter never shows two options with the same text', () => {
+  const labels = RECORDED_ENTITIES.map(entityLabel)
+  expect(new Set(labels).size).toBe(labels.length)
 })
