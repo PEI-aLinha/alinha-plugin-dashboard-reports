@@ -29,17 +29,21 @@ class ReadModelListeners(
     private val tenants: TenantContext,
     private val tx: TransactionTemplate,
     private val projector: ReadModelProjector,
+    private val assessments: AssessmentSummaryRepository,
     /** The assessment plugin's stored evaluations (core `EvaluationResults`); none in a test without it. */
     private val evaluations: ObjectProvider<EvaluationResults>,
 ) {
     /**
      * The figures come from the evaluation the assessment plugin stored before publishing the event. Only when it is
-     * that framework and catalogue version: a later evaluation's figures are never filed under this one.
+     * that framework and catalogue version, and no later evaluation of the framework is already projected (an old
+     * event delivered late). `EvaluationResults` does not say which assessment it holds, so a later evaluation of the
+     * same catalogue version whose event is not projected yet cannot be told apart.
      */
     @Async
     @TransactionalEventListener(fallbackExecution = true)
     fun on(event: AssessmentEvaluated) = project(event) {
-        val evaluation = evaluations.ifAvailable?.latest(event.framework)
+        val superseded = assessments.existsByFrameworkAndEvaluatedAtAfter(event.framework, event.occurredAt)
+        val evaluation = evaluations.ifAvailable?.takeUnless { superseded }?.latest(event.framework)
             ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
         AssessmentWasEvaluated(
             event.tenantId, event.assessmentId, event.framework, event.catalogueVersion, event.occurredAt,

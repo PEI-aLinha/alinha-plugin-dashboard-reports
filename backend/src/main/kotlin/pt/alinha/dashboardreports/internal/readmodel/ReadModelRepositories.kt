@@ -15,6 +15,7 @@ import java.util.UUID
 interface AssessmentSummaryRepository : Repository<AssessmentSummaryEntity, UUID> {
     fun save(entity: AssessmentSummaryEntity): AssessmentSummaryEntity
     fun findOneByAssessmentId(assessmentId: UUID): AssessmentSummaryEntity?
+    fun existsByFrameworkAndEvaluatedAtAfter(framework: String, evaluatedAt: Instant): Boolean
 
     /** One row per framework: its most recently evaluated assessment, the greatest assessment id on a tie. */
     @Query(
