@@ -126,6 +126,17 @@ describe('PortfolioDashboardPage', () => {
     expect(within(card('Precisam de atenção')).getByText('1')).toBeTruthy()
   })
 
+  it('never says there is nothing pending, or counts attention, when no workflow count is known', async () => {
+    renderPage(async () => ({ items: [summary(ACME.id, { unavailable: ['pendingValidations', 'overdueActions'] })] }))
+    const table = await screen.findByRole('table')
+    const acme = within(table).getByRole('link', { name: 'Acme, Lda.' }).closest('tr') as HTMLElement
+    expect(within(acme).getByText('Avaliado')).toBeTruthy()
+    expect(within(acme).queryByText('Sem pendentes')).toBeNull()
+    const card = (label: string) => screen.getByRole('group', { name: label })
+    expect(within(card('Precisam de atenção')).getByText('—')).toBeTruthy()
+    expect(within(card('Validações pendentes')).getByText('—')).toBeTruthy()
+  })
+
   it('shows each client as a card on small screens too', async () => {
     renderPage(async () => ({ items: [summary(ACME.id, { coverage: 0.8, openGaps: 4 })] }))
     await screen.findByRole('table')
