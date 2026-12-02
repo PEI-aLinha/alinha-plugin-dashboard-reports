@@ -16,7 +16,8 @@ import { TraceabilityPage } from './traceability/TraceabilityPage'
  *
  * Every entry names the permission that opens it (alinha#209). This plugin grants no client role anything, so the
  * client home uses `organization:edit`: it shows the organization's overall results, which belong to the Designated
- * Officer and not to an analyst (least privilege, docs/rbac.md). The consultant's overview of one client uses
+ * Officer and not to an analyst (least privilege, docs/rbac.md). It borrows the organization plugin's grant until
+ * the dashboard has a permission of its own (TODO alinha#223). The consultant's overview of one client uses
  * `portfolio:read`, the consultant's own permission for their clients.
  */
 export default definePlugin({
