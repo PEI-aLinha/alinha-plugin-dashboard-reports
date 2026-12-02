@@ -14,6 +14,7 @@ import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
 import pt.alinha.pluginapi.EvidenceCollected
 import pt.alinha.riskassets.events.RiskRegistered
+import java.sql.SQLException
 
 /**
  * Turns the other plugins' domain events into [ProjectionEvent]s and applies them (dashboard-reports#2). Only their
@@ -91,7 +92,16 @@ class ReadModelListeners(
             }
         }
 
+        /**
+         * A concurrent write to the same row: a stale version, or a duplicate key. Any other broken constraint
+         * would fail again on every attempt.
+         */
         private fun RuntimeException.isConflict() =
-            this is OptimisticLockingFailureException || this is DataIntegrityViolationException
+            this is OptimisticLockingFailureException ||
+                (this is DataIntegrityViolationException &&
+                    generateSequence<Throwable>(this) { it.cause }
+                        .any { it is SQLException && it.sqlState == UNIQUE_VIOLATION })
+
+        private const val UNIQUE_VIOLATION = "23505"
     }
 }
