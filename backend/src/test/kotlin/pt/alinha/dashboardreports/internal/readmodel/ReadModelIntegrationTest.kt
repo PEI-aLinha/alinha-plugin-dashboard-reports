@@ -174,6 +174,23 @@ class ReadModelIntegrationTest {
     }
 
     @Test
+    fun `the latest assessment of a framework is one, whatever order two of the same instant arrived in`() {
+        val low = UUID.fromString("10000000-0000-0000-0000-000000000000")
+        val high = UUID.fromString("f0000000-0000-0000-0000-000000000000")
+        val other = TenantId(UUID.randomUUID())
+        fun of(id: UUID, at: Instant = T0, tenant: TenantId = this.tenant) =
+            AssessmentWasEvaluated(tenant, id, "nis2-qnrcs", 1, at)
+
+        deliver(of(high))
+        deliver(of(low))
+        deliver(of(UUID.randomUUID(), T0.minusSeconds(60)))
+        // Another organization's newer evaluation of the same framework must not hide this one's.
+        deliver(of(UUID.randomUUID(), T0.plusSeconds(60), other), as_ = other)
+
+        assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(high)
+    }
+
+    @Test
     fun `a reassignment replaces the consultant, an older one does not`() {
         deliver(assigned("sub-joao", T0.plusSeconds(60)), assigned("sub-marta", T0))
 
