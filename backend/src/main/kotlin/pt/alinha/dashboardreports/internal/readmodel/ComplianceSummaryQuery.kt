@@ -73,16 +73,11 @@ class ComplianceSummaryQuery(
      * shows once its evaluation does.
      */
     private fun latestPerFramework(): List<FrameworkSummary> =
-        assessments.findAllBy()
-            .filter { it.framework != null && it.evaluatedAt != null && it.catalogueVersion != null }
-            .groupBy { it.framework!! }
-            .map { (framework, rows) ->
-                val latest = rows.maxBy { it.evaluatedAt!! }
-                FrameworkSummary(
-                    framework, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
-                    validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
-                    coverage = latest.coverage, openGaps = latest.openGaps,
-                )
-            }
-            .sortedBy { it.framework }
+        assessments.latestPerFramework().map { latest ->
+            FrameworkSummary(
+                latest.framework!!, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
+                validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
+                coverage = latest.coverage, openGaps = latest.openGaps,
+            )
+        }
 }

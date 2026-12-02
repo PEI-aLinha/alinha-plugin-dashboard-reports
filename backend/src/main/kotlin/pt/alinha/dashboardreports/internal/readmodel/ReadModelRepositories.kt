@@ -15,7 +15,19 @@ import java.util.UUID
 interface AssessmentSummaryRepository : Repository<AssessmentSummaryEntity, UUID> {
     fun save(entity: AssessmentSummaryEntity): AssessmentSummaryEntity
     fun findOneByAssessmentId(assessmentId: UUID): AssessmentSummaryEntity?
-    fun findAllBy(): List<AssessmentSummaryEntity>
+
+    /** One row per framework: its most recently evaluated assessment, the greatest assessment id on a tie. */
+    @Query(
+        """select a from AssessmentSummaryEntity a
+           where a.framework is not null and a.evaluatedAt is not null and a.catalogueVersion is not null
+             and not exists (
+               select 1 from AssessmentSummaryEntity n
+               where n.framework = a.framework and n.catalogueVersion is not null
+                 and (n.evaluatedAt > a.evaluatedAt
+                      or (n.evaluatedAt = a.evaluatedAt and n.assessmentId > a.assessmentId)))
+           order by a.framework""",
+    )
+    fun latestPerFramework(): List<AssessmentSummaryEntity>
 
     @Modifying
     @Query("delete from AssessmentSummaryEntity")
