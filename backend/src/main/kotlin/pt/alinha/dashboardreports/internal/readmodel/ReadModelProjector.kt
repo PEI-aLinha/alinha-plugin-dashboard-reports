@@ -15,8 +15,9 @@ import java.util.UUID
  * all end in the same rows.
  *
  * Concurrent deliveries for the same row: the one that commits second fails, with an optimistic lock failure (a row
- * both updated, @Version) or a unique-key violation (a row both inserted). The listener must not swallow it: the
- * Modulith event publication then stays incomplete and is delivered again, and the retry sees the committed row.
+ * both updated, @Version) or a unique-key violation (a row both inserted). [ReadModelListeners] retries it in a new
+ * transaction, which sees the committed row. If it still fails, the listener rethrows, so the Modulith event
+ * publication stays incomplete (docs/events.md: nothing redelivers it yet; a replay rebuilds the tenant).
  */
 @Component
 class ReadModelProjector(

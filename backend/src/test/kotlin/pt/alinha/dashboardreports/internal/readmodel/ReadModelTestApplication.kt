@@ -7,17 +7,21 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.testcontainers.postgresql.PostgreSQLContainer
+import pt.alinha.core.tenant.internal.AsyncListenersConfig
 import pt.alinha.core.tenant.internal.HibernateTenantResolver
 import pt.alinha.core.tenant.internal.JwtTenantContext
 
-/** The read models on PostgreSQL, with the core's real tenant filter (Hibernate `@TenantId`). */
+/**
+ * The read models on PostgreSQL, with the core's real tenant filter (Hibernate `@TenantId`) and the core's async
+ * listener setup, so the listeners run as in the app.
+ */
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @EntityScan(basePackageClasses = [AssessmentSummaryEntity::class])
 @EnableJpaRepositories(basePackageClasses = [AssessmentSummaryRepository::class])
 @Import(
-    JwtTenantContext::class, HibernateTenantResolver::class,
-    ReadModelProjector::class, ProjectionReplay::class, ComplianceSummaryQuery::class,
+    JwtTenantContext::class, HibernateTenantResolver::class, AsyncListenersConfig::class,
+    ReadModelProjector::class, ProjectionReplay::class, ComplianceSummaryQuery::class, ReadModelListeners::class,
 )
 class ReadModelTestApplication
 
