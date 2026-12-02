@@ -37,6 +37,7 @@ class ReadModelListenersIntegrationTest {
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var query: ComplianceSummaryQuery
     @Autowired private lateinit var evaluations: FakeEvaluationResults
+    @Autowired private lateinit var assessments: AssessmentSummaryRepository
 
     private val tenant = TenantId(UUID.randomUUID())
     private val correlation = UUID.randomUUID()
@@ -116,6 +117,23 @@ class ReadModelListenersIntegrationTest {
                 assertThat(it.openGaps).isNull()
             })
         }
+    }
+
+    @Test
+    fun `an evaluation delivered after a later one takes no figures from the later result`() {
+        val later = UUID.randomUUID()
+        publish(AssessmentEvaluated(tenant, correlation, later, "nis2-qnrcs", 1, AT.plusSeconds(60)))
+        eventually { assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(later) }
+        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
+        val older = UUID.randomUUID()
+
+        publish(AssessmentEvaluated(tenant, correlation, older, "nis2-qnrcs", 1, AT))
+
+        eventually { assertThat(figuresOf(older)).containsExactly(null to null) }
+    }
+
+    private fun figuresOf(assessment: UUID) = tenants.runAs(tenant) {
+        tx.execute { listOfNotNull(assessments.findOneByAssessmentId(assessment)).map { it.coverage to it.openGaps } }
     }
 
     @Test
