@@ -140,6 +140,40 @@ class ReadModelIntegrationTest {
     }
 
     @Test
+    fun `events of the same instant end in the same state in any order`() {
+        val events = listOf(
+            collected(SATISFIED, T0), collected(NOT_SATISFIED, T0),
+            assigned("sub-ana", T0), assigned("sub-marta", T0),
+        )
+        val other = TenantId(UUID.randomUUID())
+
+        events.forEach { deliver(it) }
+        events.reversed().forEach { event ->
+            val copy = when (event) {
+                is EvidenceWasCollected -> event.copy(tenantId = other)
+                is ConsultantWasAssigned -> event.copy(tenantId = other)
+                else -> event
+            }
+            deliver(copy, as_ = other)
+        }
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        assertThat(summary().consultantId).isEqualTo("sub-marta")
+        assertThat(summary(other)).isEqualTo(summary())
+    }
+
+    @Test
+    fun `an evaluation delivered again without figures keeps the ones already stored`() {
+        val at = T0.plusNanos(123_456_789)
+        deliver(evaluated(at).copy(coverage = 0.6, openGaps = 3))
+
+        deliver(evaluated(at))
+
+        assertThat(summary().frameworks.single().coverage).isEqualTo(0.6)
+        assertThat(summary().frameworks.single().openGaps).isEqualTo(3)
+    }
+
+    @Test
     fun `a reassignment replaces the consultant, an older one does not`() {
         deliver(assigned("sub-joao", T0.plusSeconds(60)), assigned("sub-marta", T0))
 
