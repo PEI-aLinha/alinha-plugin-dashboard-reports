@@ -7,7 +7,7 @@ export interface PortfolioRow {
   summary: PortfolioClientSummaryDto | null
 }
 
-export type ClientStatus = 'attention' | 'not-assessed' | 'up-to-date'
+export type ClientStatus = 'attention' | 'not-assessed' | 'assessed' | 'up-to-date'
 
 /** A figure of the summary: the server may name one as `unavailable` (not known yet), and its value then means nothing. */
 export type PortfolioFigure = NonNullable<PortfolioClientSummaryDto['unavailable']>[number]
@@ -33,10 +33,16 @@ export function clientStatus(summary: PortfolioClientSummaryDto | null): ClientS
   }
   // A coverage the server cannot know yet still belongs to an evaluated client.
   if (!summary || (summary.coverage === null && isKnown(summary, 'coverage'))) return 'not-assessed'
-  return 'up-to-date'
+  // With neither count known, "up to date" would claim that nothing is pending.
+  return hasWorkflowCounts(summary) ? 'up-to-date' : 'assessed'
 }
 
-const STATUS_ORDER: Record<ClientStatus, number> = { attention: 0, 'not-assessed': 1, 'up-to-date': 2 }
+/** Whether the server knows at least one of the counts the attention rules read. */
+export function hasWorkflowCounts(summary: PortfolioClientSummaryDto): boolean {
+  return isKnown(summary, 'pendingValidations') || isKnown(summary, 'overdueActions')
+}
+
+const STATUS_ORDER: Record<ClientStatus, number> = { attention: 0, 'not-assessed': 1, assessed: 2, 'up-to-date': 2 }
 
 /**
  * Every client of the session's portfolio, joined with the summary the backend has for it, in the order the consultant

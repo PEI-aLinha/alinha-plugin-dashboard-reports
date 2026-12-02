@@ -3,11 +3,12 @@ import { Briefcase } from 'lucide-react'
 import type { PortfolioSummaryDto } from '@alinha/api-client'
 import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { Badge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
-import { attentionReasons, clientStatus, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
+import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
 
 const STATUS_LABEL: Record<ClientStatus, string> = {
   attention: 'Precisa de atenção',
   'not-assessed': 'Sem avaliação',
+  assessed: 'Avaliado',
   'up-to-date': 'Sem pendentes',
 }
 
@@ -45,7 +46,8 @@ export function PortfolioDashboardPage() {
 
   const rows = portfolioRows(organizations, summary.data?.items ?? [])
   // Without the figures, or when no client's count is known, the cards say "—", never a 0 nobody counted (#23).
-  const needAttention = notYet ? null : rows.filter((r) => clientStatus(r.summary) === 'attention').length
+  const noCounts = rows.some((r) => r.summary) && !rows.some((r) => r.summary && hasWorkflowCounts(r.summary))
+  const needAttention = notYet || noCounts ? null : rows.filter((r) => clientStatus(r.summary) === 'attention').length
   const pendingCounts = rows.flatMap((r) => (r.summary ? [knownValue(r.summary, 'pendingValidations')] : []))
     .filter((n): n is number => n !== null)
   const pending = notYet || (rows.some((r) => r.summary) && pendingCounts.length === 0) ? null : pendingCounts.reduce((n, c) => n + c, 0)
