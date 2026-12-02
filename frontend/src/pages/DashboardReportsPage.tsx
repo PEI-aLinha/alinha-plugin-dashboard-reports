@@ -5,6 +5,7 @@ import { formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, buttonClass, Card, ErrorState, Eyebrow, PageHeader, SkeletonRows } from '@alinha/ui'
 import { NIS2_LABEL, type HomeState, type ScopeSummary } from '../home/homeState'
 import { useHomeData } from '../home/useHomeData'
+import { ComplianceOverview } from '../compliance/ComplianceOverview'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -153,7 +154,13 @@ function Nis2Card({ scope }: { scope: ScopeSummary }) {
   )
 }
 
-function HomeBody({ header, step, fallback }: { header: ReactNode; step: (state: HomeState) => Step; fallback: Step }) {
+function HomeBody({ header, step, fallback, validated }: {
+  header: ReactNode
+  step: (state: HomeState) => Step
+  fallback: Step
+  /** What to show under the step once the consultant validated the assessment (the client's dashboard, #4). */
+  validated?: ReactNode
+}) {
   const data = useHomeData()
   if (data.error) return <>{header}<ErrorState error={data.error} onRetry={data.refetch} /></>
   if (data.isPending || !data.scope) return <>{header}<SkeletonRows rows={3} label="A carregar o ponto de situação…" /></>
@@ -164,6 +171,7 @@ function HomeBody({ header, step, fallback }: { header: ReactNode; step: (state:
         <StepCard step={data.state ? step(data.state) : fallback} />
         <Nis2Card scope={data.scope} />
       </div>
+      {data.state?.kind === 'validated' && validated}
     </>
   )
 }
@@ -172,12 +180,14 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
 /** Client area home page (`/org/:org/dashboard`): where the organization is, and the next step (dashboard-reports#22). */
 export function ClientHomePage() {
-  const { user, organization } = useHost()
+  const { user, organization, can } = useHost()
   const subtitle = organization ? `O ponto de situação de ${organization.name}.` : 'O ponto de situação da sua organização.'
   return (
     <HomeBody
       header={<PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />}
       step={clientStep}
+      // The compliance dashboard (#4): the Designated Officer's, never an analyst's (no dashboard:read).
+      validated={can('dashboard', 'read') ? <ComplianceOverview /> : undefined}
       fallback={{
         icon: <ListTodo className="size-5" aria-hidden />,
         eyebrow: 'O seu trabalho',
