@@ -29,9 +29,9 @@ export type HomeState =
   | { kind: 'waiting'; assessmentId: string; status: AssessmentStatus; updatedAt: string }
   | { kind: 'validated'; assessmentId: string; updatedAt: string }
 
-/** The most recently changed assessment, or null. */
+/** The most recently changed assessment, or null. Compared as instants: the text form varies (fractions, offsets). */
 export function latestAssessment(items: readonly AssessmentItem[]): AssessmentItem | null {
-  return items.reduce<AssessmentItem | null>((latest, a) => (!latest || a.updatedAt > latest.updatedAt ? a : latest), null)
+  return items.reduce<AssessmentItem | null>((latest, a) => (!latest || Date.parse(a.updatedAt) > Date.parse(latest.updatedAt) ? a : latest), null)
 }
 
 /** The step the organization is at: scope first, then the latest assessment's status. */

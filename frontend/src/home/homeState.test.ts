@@ -44,4 +44,11 @@ describe('latestAssessment', () => {
     expect(latestAssessment([older, newer])?.id).toBe('new')
     expect(latestAssessment([])).toBeNull()
   })
+
+  it('compares instants, not text', () => {
+    const wholeSecond = assessment({ id: 'whole', updatedAt: '2026-11-25T10:00:00Z' })
+    const halfSecondLater = assessment({ id: 'later', updatedAt: '2026-11-25T10:00:00.500Z' })
+    const earlierWithOffset = assessment({ id: 'offset', updatedAt: '2026-11-25T10:30:00+01:00' })
+    expect(latestAssessment([earlierWithOffset, wholeSecond, halfSecondLater])?.id).toBe('later')
+  })
 })
