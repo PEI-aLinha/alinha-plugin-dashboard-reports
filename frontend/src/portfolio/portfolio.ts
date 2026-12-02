@@ -9,14 +9,30 @@ export interface PortfolioRow {
 
 export type ClientStatus = 'attention' | 'not-assessed' | 'up-to-date'
 
+/** A figure of the summary: the server may name one as `unavailable` (not known yet), and its value then means nothing. */
+export type PortfolioFigure = NonNullable<PortfolioClientSummaryDto['unavailable']>[number]
+
+/** Whether the server knows [figure] for this client (ADR 0010): an unavailable one is shown as "—", never as 0. */
+export function isKnown(summary: PortfolioClientSummaryDto, figure: PortfolioFigure): boolean {
+  return !summary.unavailable?.includes(figure)
+}
+
+/** The figure's value, or null when the server cannot know it yet. */
+export function knownValue<K extends PortfolioFigure>(summary: PortfolioClientSummaryDto, figure: K): PortfolioClientSummaryDto[K] | null {
+  return isKnown(summary, figure) ? summary[figure] : null
+}
+
 /**
  * Attention rules (dashboard-reports#3): a client needs the consultant when a roadmap waits for their validation or a
  * roadmap action is overdue. These are workflow rules over counts, not a compliance verdict: whether a control is in
  * place comes only from the Compliance Engine (NFR05), which is why "up to date" says nothing about compliance.
  */
 export function clientStatus(summary: PortfolioClientSummaryDto | null): ClientStatus {
-  if (summary && (summary.pendingValidations > 0 || summary.overdueActions > 0)) return 'attention'
-  if (!summary || summary.coverage === null) return 'not-assessed'
+  if (summary && ((knownValue(summary, 'pendingValidations') ?? 0) > 0 || (knownValue(summary, 'overdueActions') ?? 0) > 0)) {
+    return 'attention'
+  }
+  // A coverage the server cannot know yet still belongs to an evaluated client.
+  if (!summary || (summary.coverage === null && isKnown(summary, 'coverage'))) return 'not-assessed'
   return 'up-to-date'
 }
 
@@ -52,11 +68,9 @@ function byCoverage(a: number | null, b: number | null): number {
 export function attentionReasons(summary: PortfolioClientSummaryDto | null): string | null {
   if (!summary) return null
   const reasons: string[] = []
-  if (summary.pendingValidations > 0) {
-    reasons.push(summary.pendingValidations === 1 ? '1 validação pendente' : `${summary.pendingValidations} validações pendentes`)
-  }
-  if (summary.overdueActions > 0) {
-    reasons.push(summary.overdueActions === 1 ? '1 ação em atraso' : `${summary.overdueActions} ações em atraso`)
-  }
+  const pending = knownValue(summary, 'pendingValidations') ?? 0
+  const overdue = knownValue(summary, 'overdueActions') ?? 0
+  if (pending > 0) reasons.push(pending === 1 ? '1 validação pendente' : `${pending} validações pendentes`)
+  if (overdue > 0) reasons.push(overdue === 1 ? '1 ação em atraso' : `${overdue} ações em atraso`)
   return reasons.length ? reasons.join(' · ') : null
 }
