@@ -19,7 +19,8 @@ import java.sql.SQLException
 /**
  * Turns the other plugins' domain events into [ProjectionEvent]s and applies them (dashboard-reports#2). Only their
  * `.events` packages are used. The recipe of docs/tenancy.md rule 4: `@Async @TransactionalEventListener` (after the
- * publisher's commit, on another thread), then `runAs(event)` and only then the transaction.
+ * publisher's commit, on another thread), then `runAs(event)` and only then the transaction. `fallbackExecution`:
+ * an event published outside a transaction is projected too, rather than dropped without a trace.
  *
  * `RoadmapWasValidated` has no listener yet: assessment#8 publishes `RoadmapValidated`.
  */
@@ -36,7 +37,7 @@ class ReadModelListeners(
      * that framework and catalogue version: a later evaluation's figures are never filed under this one.
      */
     @Async
-    @TransactionalEventListener
+    @TransactionalEventListener(fallbackExecution = true)
     fun on(event: AssessmentEvaluated) = project(event) {
         val evaluation = evaluations.ifAvailable?.latest(event.framework)
             ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
@@ -47,11 +48,11 @@ class ReadModelListeners(
     }
 
     @Async
-    @TransactionalEventListener
+    @TransactionalEventListener(fallbackExecution = true)
     fun on(event: RiskRegistered) = project(event) { RiskWasRegistered(event.tenantId, event.riskId, event.occurredAt) }
 
     @Async
-    @TransactionalEventListener
+    @TransactionalEventListener(fallbackExecution = true)
     fun on(event: EvidenceCollected) = project(event) {
         EvidenceWasCollected(
             event.tenantId, event.provider, event.evidenceId, event.controlIds, event.outcome, event.strength,
@@ -60,7 +61,7 @@ class ReadModelListeners(
     }
 
     @Async
-    @TransactionalEventListener
+    @TransactionalEventListener(fallbackExecution = true)
     fun on(event: ConsultantAssigned) = project(event) {
         ConsultantWasAssigned(event.tenantId, event.consultantId, event.occurredAt)
     }

@@ -119,6 +119,13 @@ class ReadModelListenersIntegrationTest {
     }
 
     @Test
+    fun `an event published outside a transaction reaches the read models too`() {
+        tenants.runAs(tenant) { publisher.publishEvent(RiskRegistered(tenant, correlation, UUID.randomUUID(), AT)) }
+
+        eventually { assertThat(summary().risks).isEqualTo(1) }
+    }
+
+    @Test
     fun `an event whose publishing transaction rolls back never reaches the read models`() {
         tenants.runAs(tenant) {
             tx.executeWithoutResult { status ->
