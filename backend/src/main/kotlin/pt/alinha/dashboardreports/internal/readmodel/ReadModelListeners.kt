@@ -47,7 +47,8 @@ class ReadModelListeners(
             ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
         AssessmentWasEvaluated(
             event.tenantId, event.assessmentId, event.framework, event.catalogueVersion, event.occurredAt,
-            coverage = evaluation?.coverage, openGaps = evaluation?.gaps?.size,
+            // A figure the column refuses must not lose the whole projection: it is left out instead.
+            coverage = evaluation?.coverage?.takeIf { it in COVERAGE }, openGaps = evaluation?.gaps?.size,
         )
     }
 
@@ -83,6 +84,9 @@ class ReadModelListeners(
 
     internal companion object {
         const val MAX_ATTEMPTS = 3
+
+        /** A share of the evaluated controls; anything else, NaN included, is not a figure. */
+        private val COVERAGE = 0.0..1.0
 
         /** Runs [block] again, up to [MAX_ATTEMPTS] in all, when it fails on a concurrent write to the same row. */
         fun retryOnConflict(block: () -> Unit) {

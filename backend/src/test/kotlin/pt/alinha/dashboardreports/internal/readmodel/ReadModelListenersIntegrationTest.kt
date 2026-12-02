@@ -120,6 +120,20 @@ class ReadModelListenersIntegrationTest {
     }
 
     @Test
+    fun `a coverage outside 0 to 1 is left out, and the evaluation is still projected`() {
+        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 60.0, gaps = 3))
+
+        publish(AssessmentEvaluated(tenant, correlation, UUID.randomUUID(), "nis2-qnrcs", 1, AT))
+
+        eventually {
+            assertThat(summary().frameworks).singleElement().satisfies({
+                assertThat(it.coverage).isNull()
+                assertThat(it.openGaps).isEqualTo(3)
+            })
+        }
+    }
+
+    @Test
     fun `an evaluation delivered after a later one takes no figures from the later result`() {
         val later = UUID.randomUUID()
         publish(AssessmentEvaluated(tenant, correlation, later, "nis2-qnrcs", 1, AT.plusSeconds(60)))
