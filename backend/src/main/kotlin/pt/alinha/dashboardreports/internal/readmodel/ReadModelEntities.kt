@@ -41,6 +41,11 @@ class AssessmentSummaryEntity(
     @Column(name = "validated_at")
     var validatedAt: Instant? = null
         protected set
+    var coverage: Double? = null
+        protected set
+    @Column(name = "open_gaps")
+    var openGaps: Int? = null
+        protected set
     @Version
     @Column(nullable = false)
     var version: Long = 0
@@ -51,6 +56,8 @@ class AssessmentSummaryEntity(
         framework = e.framework
         catalogueVersion = e.catalogueVersion
         evaluatedAt = e.occurredAt
+        coverage = e.coverage
+        openGaps = e.openGaps
     }
 
     fun validated(e: RoadmapWasValidated) {

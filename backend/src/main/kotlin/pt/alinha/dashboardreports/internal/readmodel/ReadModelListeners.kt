@@ -1,5 +1,6 @@
 package pt.alinha.dashboardreports.internal.readmodel
 
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.scheduling.annotation.Async
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
+import pt.alinha.core.compliance.EvaluationResults
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
@@ -25,11 +27,22 @@ class ReadModelListeners(
     private val tenants: TenantContext,
     private val tx: TransactionTemplate,
     private val projector: ReadModelProjector,
+    /** The assessment plugin's stored evaluations (core `EvaluationResults`); none in a test without it. */
+    private val evaluations: ObjectProvider<EvaluationResults>,
 ) {
+    /**
+     * The figures come from the evaluation the assessment plugin stored before publishing the event. Only when it is
+     * that framework and catalogue version: a later evaluation's figures are never filed under this one.
+     */
     @Async
     @TransactionalEventListener
     fun on(event: AssessmentEvaluated) = project(event) {
-        AssessmentWasEvaluated(event.tenantId, event.assessmentId, event.framework, event.catalogueVersion, event.occurredAt)
+        val evaluation = evaluations.ifAvailable?.latest(event.framework)
+            ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
+        AssessmentWasEvaluated(
+            event.tenantId, event.assessmentId, event.framework, event.catalogueVersion, event.occurredAt,
+            coverage = evaluation?.coverage, openGaps = evaluation?.gaps?.size,
+        )
     }
 
     @Async
@@ -57,9 +70,9 @@ class ReadModelListeners(
      * other failure, or the last one, propagates: the core's async exception handler logs it with the event's tenant
      * and correlation id, and the publication stays incomplete (a replay of the tenant rebuilds the read models).
      */
+    /** [projection] runs as the event's tenant, inside the transaction, so it may read through other plugins' apis. */
     private fun project(event: DomainEvent, projection: () -> ProjectionEvent) {
-        val projected = projection()
-        tenants.runAs(event) { retryOnConflict { tx.executeWithoutResult { projector.apply(projected) } } }
+        tenants.runAs(event) { retryOnConflict { tx.executeWithoutResult { projector.apply(projection()) } } }
     }
 
     internal companion object {

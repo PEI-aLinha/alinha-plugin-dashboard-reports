@@ -17,13 +17,18 @@ sealed interface ProjectionEvent {
     val occurredAt: Instant
 }
 
-/** From assessment's `AssessmentEvaluated`. */
+/**
+ * From assessment's `AssessmentEvaluated`, with the Compliance Engine's [coverage] (0..1) and [openGaps] (controls not
+ * compliant) read from the stored evaluation when the event arrives; null when it was not available.
+ */
 data class AssessmentWasEvaluated(
     override val tenantId: TenantId,
     val assessmentId: UUID,
     val framework: String,
     val catalogueVersion: Int,
     override val occurredAt: Instant,
+    val coverage: Double? = null,
+    val openGaps: Int? = null,
 ) : ProjectionEvent
 
 /** From assessment's `RoadmapValidated` (assessment#8). */

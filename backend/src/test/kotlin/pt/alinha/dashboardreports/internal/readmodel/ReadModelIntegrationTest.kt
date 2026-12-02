@@ -76,6 +76,32 @@ class ReadModelIntegrationTest {
     }
 
     @Test
+    fun `an evaluation's coverage and open gaps reach the summary, and an older one never replaces them`() {
+        // Arrange
+        val newer = AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, T0.plusSeconds(60), coverage = 0.75, openGaps = 4)
+        val older = AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, T0, coverage = 0.1, openGaps = 30)
+
+        // Act
+        deliver(newer, older)
+
+        // Assert
+        assertThat(summary().frameworks).singleElement().satisfies({
+            assertThat(it.coverage).isEqualTo(0.75)
+            assertThat(it.openGaps).isEqualTo(4)
+        })
+    }
+
+    @Test
+    fun `an evaluation without figures leaves them unknown`() {
+        deliver(evaluated())
+
+        assertThat(summary().frameworks).singleElement().satisfies({
+            assertThat(it.coverage).isNull()
+            assertThat(it.openGaps).isNull()
+        })
+    }
+
+    @Test
     fun `the same event delivered twice gives the same projection`() {
         val risk = risk()
         deliver(evaluated(), risk, collected(SATISFIED, T0))

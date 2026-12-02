@@ -16,6 +16,9 @@ data class FrameworkSummary(
     val evaluatedAt: Instant,
     val validated: Boolean,
     val validatedAt: Instant?,
+    /** The Compliance Engine's coverage (0..1) and controls not compliant; null when not known. */
+    val coverage: Double? = null,
+    val openGaps: Int? = null,
 )
 
 data class EvidenceSummary(val satisfied: Long, val notSatisfied: Long, val lastCollectedAt: Instant?)
@@ -74,6 +77,7 @@ class ComplianceSummaryQuery(
                 FrameworkSummary(
                     framework, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
                     validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
+                    coverage = latest.coverage, openGaps = latest.openGaps,
                 )
             }
             .sortedBy { it.framework }
