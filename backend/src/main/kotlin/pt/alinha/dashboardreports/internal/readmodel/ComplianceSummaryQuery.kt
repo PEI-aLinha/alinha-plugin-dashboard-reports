@@ -64,6 +64,10 @@ class ComplianceSummaryQuery(
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, refs) -> refs.sortedByDescending { it.collectedAt } }
 
+    /** The latest evaluated assessment of each framework, without the rest of the summary (the portfolio, #23). */
+    @Transactional(readOnly = true)
+    fun frameworks(): List<FrameworkSummary> = latestPerFramework()
+
     /**
      * Only assessments that were evaluated: a validation that arrived first (out of order) has no framework yet, and
      * shows once its evaluation does.
