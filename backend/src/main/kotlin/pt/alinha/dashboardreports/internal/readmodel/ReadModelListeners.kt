@@ -38,6 +38,11 @@ class ReadModelListeners(
      * that framework and catalogue version, and no later evaluation of the framework is already projected (an old
      * event delivered late). `EvaluationResults` does not say which assessment it holds, so a later evaluation of the
      * same catalogue version whose event is not projected yet cannot be told apart.
+     *
+     * shortcut: the figures are read when the event is projected, so besides that race, a [ProjectionReplay] of events
+     * rebuilt without them leaves the tenant's coverage and open gaps unknown ("—"). Both end once
+     * `AssessmentEvaluated` carries `coverage` and `openGaps` (an additive change in the assessment plugin) and this
+     * listener copies them.
      */
     @Async
     @TransactionalEventListener(fallbackExecution = true)
