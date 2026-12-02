@@ -146,6 +146,20 @@ class ReadModelListenersIntegrationTest {
         eventually { assertThat(figuresOf(older)).containsExactly(null to null) }
     }
 
+    @Test
+    fun `a later evaluation a microsecond apart still supersedes, compared at the stored precision`() {
+        val later = UUID.randomUUID()
+        publish(AssessmentEvaluated(tenant, correlation, later, "nis2-qnrcs", 1, AT.plusNanos(1_000)))
+        eventually { assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(later) }
+        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
+        val older = UUID.randomUUID()
+
+        // Stored as AT (truncated); compared raw, PostgreSQL would round it up to the later one's microsecond.
+        publish(AssessmentEvaluated(tenant, correlation, older, "nis2-qnrcs", 1, AT.plusNanos(600)))
+
+        eventually { assertThat(figuresOf(older)).containsExactly(null to null) }
+    }
+
     private fun figuresOf(assessment: UUID) = tenants.runAs(tenant) {
         tx.execute { listOfNotNull(assessments.findOneByAssessmentId(assessment)).map { it.coverage to it.openGaps } }
     }
