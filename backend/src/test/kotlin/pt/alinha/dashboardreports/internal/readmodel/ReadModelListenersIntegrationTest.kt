@@ -36,6 +36,7 @@ class ReadModelListenersIntegrationTest {
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var query: ComplianceSummaryQuery
+    @Autowired private lateinit var evaluations: FakeEvaluationResults
 
     private val tenant = TenantId(UUID.randomUUID())
     private val correlation = UUID.randomUUID()
@@ -81,6 +82,39 @@ class ReadModelListenersIntegrationTest {
             assertThat(s.risks).isEqualTo(1)
             assertThat(s.evidence.notSatisfied).isEqualTo(1)
             assertThat(s.consultantId).isEqualTo("sub-marta")
+        }
+    }
+
+    @Test
+    fun `an evaluation takes its coverage and open gaps from the Compliance Engine's stored result`() {
+        // Arrange: the assessment plugin stored the evaluation before publishing the event, as it does.
+        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
+        val assessment = UUID.randomUUID()
+
+        // Act
+        publish(AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, AT))
+
+        // Assert
+        eventually {
+            assertThat(summary().frameworks).singleElement().satisfies({
+                assertThat(it.assessmentId).isEqualTo(assessment)
+                assertThat(it.coverage).isEqualTo(0.6)
+                assertThat(it.openGaps).isEqualTo(3)
+            })
+        }
+    }
+
+    @Test
+    fun `a stored evaluation of another catalogue version gives no figures, never the wrong ones`() {
+        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 2, coverage = 0.6, gaps = 3))
+
+        publish(AssessmentEvaluated(tenant, correlation, UUID.randomUUID(), "nis2-qnrcs", 1, AT))
+
+        eventually {
+            assertThat(summary().frameworks).singleElement().satisfies({
+                assertThat(it.coverage).isNull()
+                assertThat(it.openGaps).isNull()
+            })
         }
     }
 
