@@ -39,21 +39,23 @@ class PortfolioQuery(
 
     /**
      * Null for a client with no evaluated assessment: the page lists it from the session as "Sem avaliação". The
-     * figures are those of the latest evaluation; every framework's latest roadmap that is not validated waits for
-     * the consultant.
+     * figures are those of the latest evaluation.
      */
     private fun client(tenantId: UUID, frameworks: List<FrameworkSummary>): PortfolioClient? {
         val latest = frameworks.maxByOrNull { it.evaluatedAt } ?: return null
         val unavailable = buildList {
             if (latest.coverage == null) add(COVERAGE)
             if (latest.openGaps == null) add(OPEN_GAPS)
+            // shortcut: nothing listens to RoadmapValidated yet, so a count would keep every validated roadmap
+            // pending. Count the frameworks whose latest roadmap is not validated once it does (dashboard-reports#31).
+            add(PENDING_VALIDATIONS)
             add(OVERDUE_ACTIONS) // roadmap action due dates reach the read models through no event yet
         }
         return PortfolioClient(
             tenantId = tenantId,
             coverage = latest.coverage,
             openGaps = latest.openGaps ?: 0,
-            pendingValidations = frameworks.count { !it.validated },
+            pendingValidations = 0,
             overdueActions = 0,
             lastAssessedAt = latest.evaluatedAt,
             unavailable = unavailable,
@@ -63,6 +65,7 @@ class PortfolioQuery(
     private companion object {
         const val COVERAGE = "coverage"
         const val OPEN_GAPS = "openGaps"
+        const val PENDING_VALIDATIONS = "pendingValidations"
         const val OVERDUE_ACTIONS = "overdueActions"
     }
 }
