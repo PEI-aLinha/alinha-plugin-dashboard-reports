@@ -17,7 +17,7 @@ const assessment = (status: string) => ({
 
 const DASHBOARD: ClientDashboard = {
   frameworks: [{
-    framework: 'nis2-qnrcs', catalogueVersion: 1, assessmentId: 'a1', coverage: 0.62, openGaps: 7,
+    framework: 'nis2-qnrcs', catalogueVersion: 1, assessmentId: 'a1', engineVersion: 'compliance-engine/1', coverage: 0.62, openGaps: 7,
     validatedAt: '2026-11-28T10:00:00Z',
   }],
   evidence: [
@@ -130,8 +130,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
       [SUMMARY_PATH]: () => ({
         ...DASHBOARD,
         frameworks: [{ ...DASHBOARD.frameworks[0], coverage: null, openGaps: null }],
-        consultant: { name: 'Marta Sousa', email: 'marta@alinha.pt' },
-        unavailable: ['coverage', 'openGaps', 'consultant.email'],
+        consultant: { name: 'Marta Sousa', email: null },
       }),
     })
 

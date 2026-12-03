@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageText, frameworkLabel, isUnavailable, nextDeadlines, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
+import { coverageText, frameworkLabel, nextDeadlines, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
 
 const action = (id: string, dueOn: string | null, rank: number): RoadmapAction => ({ id, title: `Ação ${id}`, dueOn, rank })
 
@@ -46,12 +46,6 @@ describe('labels', () => {
   it("prefers the risk's plain sentence", () => {
     expect(riskTitle({ threat: 'Ransomware', plainLanguage: 'Um vírus pode parar a produção.' })).toBe('Um vírus pode parar a produção.')
     expect(riskTitle({ threat: 'Ransomware', plainLanguage: '  ' })).toBe('Ransomware')
-  })
-
-  it('reads the unavailable figures', () => {
-    const dashboard = { frameworks: [], evidence: [], consultant: null, unavailable: ['coverage'] }
-    expect(isUnavailable(dashboard, 'coverage')).toBe(true)
-    expect(isUnavailable({ ...dashboard, unavailable: undefined }, 'coverage')).toBe(false)
   })
 
   it("gives today's date in the local time zone", () => {
