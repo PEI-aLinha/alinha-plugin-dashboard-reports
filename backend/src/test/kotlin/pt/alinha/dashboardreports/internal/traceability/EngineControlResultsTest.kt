@@ -42,11 +42,17 @@ class EngineControlResultsTest {
                 engineVersion = "controls-2026.12-v2",
                 controls = mapOf(
                     "GR.CO-1-B" to ControlOutcome("compliant", null),
-                    "PR.AC-1-B" to ControlOutcome("partial", "ANSWERED_PARTIAL"),
-                    "PR.AC-2-B" to ControlOutcome("gap", "ANSWERED_NO"),
+                    "PR.AC-1-B" to ControlOutcome("partial", "answered-partial"),
+                    "PR.AC-2-B" to ControlOutcome("gap", "answered-no"),
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `every gap reason has the contract's lower-case id (alinha#267)`() {
+        assertThat(GapReason.entries.map(::reasonId))
+            .containsExactlyInAnyOrder("answered-no", "answered-unknown", "answered-partial")
     }
 
     @Test
