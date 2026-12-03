@@ -49,17 +49,17 @@ class ComplianceSummaryQuery(
         risks = risks.countBy(),
         // Counted in the database: the summary never loads the evidence rows.
         evidence = EvidenceSummary(
-            satisfied = evidence.countByOutcome(EvidenceOutcome.SATISFIED),
-            notSatisfied = evidence.countByOutcome(EvidenceOutcome.NOT_SATISFIED),
+            satisfied = evidence.countCurrent(EvidenceOutcome.SATISFIED),
+            notSatisfied = evidence.countCurrent(EvidenceOutcome.NOT_SATISFIED),
             lastCollectedAt = evidence.lastCollectedAt(),
         ),
         consultantId = consultants.findFirstBy()?.consultantId,
     )
 
-    /** For the traceability view: the collected evidence of the current tenant, by control id. */
+    /** For the traceability view: each provider's latest run of evidence, in the current tenant, by control id. */
     @Transactional(readOnly = true)
     override fun byControl(): Map<String, List<EvidenceRef>> =
-        evidence.findAllBy()
+        evidence.findCurrent()
             .flatMap { e -> e.controlIds.map { it to EvidenceRef(e.provider, e.evidenceId, e.outcome.name, e.strength.name, e.collectedAt) } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, refs) -> refs.sortedByDescending { it.collectedAt } }

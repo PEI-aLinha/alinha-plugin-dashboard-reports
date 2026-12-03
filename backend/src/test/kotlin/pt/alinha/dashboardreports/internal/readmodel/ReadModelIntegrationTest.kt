@@ -248,6 +248,32 @@ class ReadModelIntegrationTest {
     }
 
     @Test
+    fun `a new run of a provider replaces its previous evidence, whatever order they arrive in`() {
+        // Arrange: providers mint a new evidence id for every check on every run; one run, one instant.
+        val monday = collected(NOT_SATISFIED, T0, UUID.randomUUID())
+        val tuesday = collected(SATISFIED, T0.plusSeconds(86_400), UUID.randomUUID())
+        val otherProvider = collected(NOT_SATISFIED, T0, UUID.randomUUID()).copy(provider = "external-surface")
+
+        // Act: Monday's run is delivered late.
+        deliver(tuesday, monday, otherProvider)
+
+        // Assert: Monday's failure is history; the other provider's only run is still current.
+        assertThat(summary().evidence).isEqualTo(EvidenceSummary(1, 1, tuesday.occurredAt))
+        assertThat(tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S").map { it.evidenceId })
+            .containsExactly(tuesday.evidenceId, otherProvider.evidenceId)
+    }
+
+    @Test
+    fun `another tenant's later run never replaces this tenant's evidence`() {
+        val other = TenantId(UUID.randomUUID())
+        deliver(collected(NOT_SATISFIED, T0))
+        deliver(collected(SATISFIED, T0.plusSeconds(60), UUID.randomUUID()).copy(tenantId = other), as_ = other)
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        assertThat(tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S")).hasSize(1)
+    }
+
+    @Test
     fun `a stale delivery fails instead of overwriting a newer one, and its retry changes nothing`() {
         deliver(collected(SATISFIED, T0))
         val older = collected(SATISFIED, T0.plusSeconds(60))
