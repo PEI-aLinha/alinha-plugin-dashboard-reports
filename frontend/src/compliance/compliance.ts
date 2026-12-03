@@ -35,7 +35,7 @@ export const TOP_RISKS = 3
 export const TOP_RISKS_PATH = `/risk-assets/risks?page=0&pageSize=${TOP_RISKS}`
 export const NEXT_DEADLINES = 3
 
-/** A figure the read models cannot know yet: "—", never 0 (contract `unavailable`). */
+/** A figure the read models cannot know yet (null in the contract): "—", never 0. */
 export const UNKNOWN = '—'
 
 const FRAMEWORKS: Record<string, string> = {
@@ -56,8 +56,6 @@ export function coverageText(coverage: number | null | undefined): string {
   return coverage === null || coverage === undefined ? UNKNOWN : `${Math.round(coverage * 100)}%`
 }
 
-/** Whether the contract named [figure] as unknown, for the whole dashboard. */
-export const isUnavailable = (dashboard: ClientDashboard, figure: string) => (dashboard.unavailable ?? []).includes(figure)
 
 /**
  * The next [count] actions with a deadline from [today] on, soonest first (equal dates in roadmap order). Overdue

@@ -6,7 +6,6 @@ import { Badge, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
 import {
   coverageText,
   frameworkLabel,
-  isUnavailable,
   nextDeadlines,
   providerLabel,
   riskTitle,
@@ -104,8 +103,8 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
   return (
     <ul className="flex flex-col gap-3" aria-label="Cobertura por regulamento">
       {dashboard.frameworks.map((f) => {
-        const coverage = isUnavailable(dashboard, 'coverage') ? null : f.coverage
-        const gaps = isUnavailable(dashboard, 'openGaps') || f.openGaps === null ? UNKNOWN : String(f.openGaps)
+        const coverage = f.coverage
+        const gaps = f.openGaps === null ? UNKNOWN : String(f.openGaps)
         return (
           <li key={f.framework} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -191,7 +190,7 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
 function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
   const consultant = dashboard.consultant
   if (!consultant) return <p className="text-sm text-ink-soft">A sua organização ainda não tem consultor atribuído.</p>
-  const email = isUnavailable(dashboard, 'consultant.email') ? null : consultant.email
+  const email = consultant.email
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <Eyebrow>Contacto para urgências</Eyebrow>
