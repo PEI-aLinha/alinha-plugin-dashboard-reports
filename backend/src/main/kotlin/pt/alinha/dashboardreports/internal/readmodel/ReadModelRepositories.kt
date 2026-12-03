@@ -45,11 +45,26 @@ interface RiskEntryRepository : Repository<RiskEntryEntity, UUID> {
     fun deleteAllOfTenant()
 }
 
+/**
+ * Evidence [e] belongs to its provider's latest run. Providers mint a new evidence id for every check on every run and
+ * publish a whole run at one instant, so earlier runs are history: a check that failed then and passes now must not
+ * still count. Decided when reading, so the order events arrive in does not matter.
+ *
+ * shortcut: it relies on one run per provider covering everything (one connection per tenant today). A provider that
+ * publishes partial runs needs a run or check key on EvidenceCollected.
+ */
+private const val FROM_LATEST_RUN =
+    "e.collectedAt = (select max(n.collectedAt) from EvidenceEntryEntity n where n.provider = e.provider)"
+
 interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
     fun save(entity: EvidenceEntryEntity): EvidenceEntryEntity
     fun findOneByProviderAndEvidenceId(provider: String, evidenceId: UUID): EvidenceEntryEntity?
-    fun findAllBy(): List<EvidenceEntryEntity>
-    fun countByOutcome(outcome: EvidenceOutcome): Long
+
+    @Query("select e from EvidenceEntryEntity e where $FROM_LATEST_RUN")
+    fun findCurrent(): List<EvidenceEntryEntity>
+
+    @Query("select count(e) from EvidenceEntryEntity e where e.outcome = :outcome and $FROM_LATEST_RUN")
+    fun countCurrent(outcome: EvidenceOutcome): Long
 
     @Query("select max(e.collectedAt) from EvidenceEntryEntity e")
     fun lastCollectedAt(): Instant?
