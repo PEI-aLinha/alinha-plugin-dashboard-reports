@@ -52,7 +52,7 @@ class EngineControlResultsTest {
     @Test
     fun `every gap reason has the contract's lower-case id (alinha#267)`() {
         assertThat(GapReason.entries.map(::reasonId))
-            .containsExactlyInAnyOrder("answered-no", "answered-unknown", "answered-partial")
+            .containsExactlyInAnyOrder("answered-no", "answered-unknown", "answered-partial", "weak-evidence", "evidence-failed")
     }
 
     @Test
