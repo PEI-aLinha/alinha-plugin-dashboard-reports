@@ -1,0 +1,238 @@
+package pt.alinha.dashboardreports.internal.readmodel
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.core.tenant.TenantContext
+import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceOutcome.NOT_SATISFIED
+import pt.alinha.pluginapi.EvidenceOutcome.SATISFIED
+import pt.alinha.pluginapi.EvidenceStrength
+import pt.alinha.pluginapi.TenantId
+import java.time.Instant
+import java.util.UUID
+
+private val T0: Instant = Instant.parse("2026-11-20T10:00:00Z")
+
+// No web environment: the listeners' path, runAs then a transaction, with no HTTP request on the thread.
+@SpringBootTest(classes = [ReadModelTestApplication::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
+class ReadModelIntegrationTest {
+    companion object {
+        @DynamicPropertySource
+        @JvmStatic
+        fun properties(registry: DynamicPropertyRegistry) = ReadModelDatabase.register(registry)
+    }
+
+    @Autowired private lateinit var projector: ReadModelProjector
+    @Autowired private lateinit var replay: ProjectionReplay
+    @Autowired private lateinit var query: ComplianceSummaryQuery
+    @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var tx: TransactionTemplate
+
+    private val tenant = TenantId(UUID.randomUUID())
+    private val assessment = UUID.randomUUID()
+    private val evidenceId = UUID.randomUUID()
+
+    private fun evaluated(at: Instant = T0, tenant: TenantId = this.tenant) =
+        AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, at)
+    private fun validated(at: Instant = T0.plusSeconds(3600)) =
+        RoadmapWasValidated(tenant, assessment, at)
+    private fun risk(id: UUID = UUID.randomUUID(), at: Instant = T0) = RiskWasRegistered(tenant, id, at)
+    private fun collected(
+        outcome: EvidenceOutcome,
+        at: Instant,
+        id: UUID = evidenceId,
+        strength: EvidenceStrength = EvidenceStrength.TECHNICALLY_VERIFIED,
+    ) = EvidenceWasCollected(tenant, "code-repository", id, setOf("PR.SP-4-S", "PR.AC-1-B"), outcome, strength, at)
+    private fun assigned(consultant: String, at: Instant) = ConsultantWasAssigned(tenant, consultant, at)
+
+    /** As a listener does: the event's tenant, then a transaction. */
+    private fun deliver(vararg events: ProjectionEvent, as_: TenantId = tenant) =
+        tenants.runAs(as_) { tx.executeWithoutResult { events.forEach(projector::apply) } }
+
+    private fun summary(of: TenantId = tenant) = tenants.runAs(of) { query.summary() }
+
+    @Test
+    fun `each event updates the summary`() {
+        deliver(evaluated(), validated(), risk(), risk(), collected(NOT_SATISFIED, T0), assigned("sub-marta", T0))
+
+        val s = summary()
+        assertThat(s.frameworks).singleElement().satisfies({
+            assertThat(it.framework).isEqualTo("nis2-qnrcs")
+            assertThat(it.assessmentId).isEqualTo(assessment)
+            assertThat(it.catalogueVersion).isEqualTo(1)
+            assertThat(it.validated).isTrue()
+        })
+        assertThat(s.risks).isEqualTo(2)
+        assertThat(s.evidence.notSatisfied).isEqualTo(1)
+        assertThat(s.consultantId).isEqualTo("sub-marta")
+    }
+
+    @Test
+    fun `the same event delivered twice gives the same projection`() {
+        val risk = risk()
+        deliver(evaluated(), risk, collected(SATISFIED, T0))
+        val once = summary()
+
+        deliver(evaluated(), risk, collected(SATISFIED, T0))
+
+        assertThat(summary()).isEqualTo(once)
+    }
+
+    @Test
+    fun `a validation that arrives before its evaluation ends in the same state`() {
+        val v = validated()
+        deliver(v)
+        assertThat(summary().frameworks).isEmpty() // nothing to show until the evaluation arrives
+        deliver(evaluated())
+        val outOfOrder = summary()
+
+        val other = TenantId(UUID.randomUUID())
+        tenants.runAs(other) {
+            tx.executeWithoutResult {
+                projector.apply(evaluated(tenant = other))
+                projector.apply(v.copy(tenantId = other))
+            }
+        }
+        assertThat(outOfOrder.frameworks.single().validated).isTrue()
+        assertThat(summary(other).frameworks).isEqualTo(outOfOrder.frameworks)
+    }
+
+    @Test
+    fun `an older collection of the same evidence never replaces a newer one`() {
+        deliver(collected(SATISFIED, T0.plusSeconds(60)), collected(NOT_SATISFIED, T0))
+
+        assertThat(summary().evidence.satisfied).isEqualTo(1)
+        assertThat(summary().evidence.notSatisfied).isZero()
+    }
+
+    @Test
+    fun `a reassignment replaces the consultant, an older one does not`() {
+        deliver(assigned("sub-joao", T0.plusSeconds(60)), assigned("sub-marta", T0))
+
+        assertThat(summary().consultantId).isEqualTo("sub-joao")
+    }
+
+    @Test
+    fun `replaying every event from scratch rebuilds exactly the current projection`() {
+        val events = listOf(
+            evaluated(), validated(), risk(at = T0.plusSeconds(10)), collected(NOT_SATISFIED, T0),
+            collected(SATISFIED, T0.plusSeconds(600)), assigned("sub-marta", T0),
+        )
+        // Delivered out of order and with a duplicate, as a real bus may.
+        deliver(*(events.reversed() + events.first()).toTypedArray())
+        val live = summary()
+        val liveEvidence = tenants.runAs(tenant) { query.byControl() }
+
+        tenants.runAs(tenant) { tx.executeWithoutResult { replay.rebuild(events.sortedBy { it.occurredAt }.asSequence()) } }
+
+        assertThat(summary()).isEqualTo(live)
+        assertThat(tenants.runAs(tenant) { query.byControl() }).isEqualTo(liveEvidence)
+    }
+
+    @Test
+    fun `an event of tenant A never writes a row of tenant B`() {
+        val other = TenantId(UUID.randomUUID())
+
+        assertThrows<IllegalStateException> { deliver(risk(), as_ = other) }
+
+        assertThat(summary(other).risks).isZero()
+        assertThat(summary().risks).isZero()
+    }
+
+    @Test
+    fun `replaying one tenant leaves the other tenants alone`() {
+        val other = TenantId(UUID.randomUUID())
+        tenants.runAs(other) { tx.executeWithoutResult { projector.apply(RiskWasRegistered(other, UUID.randomUUID(), T0)) } }
+        deliver(risk())
+
+        tenants.runAs(tenant) { tx.executeWithoutResult { replay.rebuild(emptySequence()) } }
+
+        assertThat(summary().risks).isZero()
+        assertThat(summary(other).risks).isEqualTo(1)
+    }
+
+    @Test
+    fun `the traceability view gets the evidence by control, newest first`() {
+        deliver(collected(NOT_SATISFIED, T0))
+
+        val byControl = tenants.runAs(tenant) { query.byControl() }
+
+        assertThat(byControl.keys).containsExactlyInAnyOrder("PR.SP-4-S", "PR.AC-1-B")
+        assertThat(byControl.getValue("PR.SP-4-S").single().outcome).isEqualTo("NOT_SATISFIED")
+        assertThat(byControl.getValue("PR.SP-4-S").single().provider).isEqualTo("code-repository")
+    }
+
+    @Test
+    fun `a stale delivery fails instead of overwriting a newer one, and its retry changes nothing`() {
+        deliver(collected(SATISFIED, T0))
+        val older = collected(SATISFIED, T0.plusSeconds(60))
+        val newer = collected(NOT_SATISFIED, T0.plusSeconds(120))
+        val otherThread = TransactionTemplate(tx.transactionManager!!).apply {
+            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        }
+
+        // The older delivery loads the row and passes the "newer than" check; before it commits, a delivery of the
+        // newer event (its own transaction, as on another thread) commits first. Without @Version the older one would
+        // then overwrite it and the summary would show a satisfied control after the failed check.
+        assertThrows<OptimisticLockingFailureException> {
+            tenants.runAs(tenant) {
+                tx.executeWithoutResult {
+                    projector.apply(older)
+                    otherThread.executeWithoutResult { projector.apply(newer) }
+                }
+            }
+        }
+        deliver(older) // the event publication registry delivers it again
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        assertThat(summary().evidence.satisfied).isZero()
+    }
+
+    @Test
+    fun `every outcome and strength of the plugin-api is stored and read back`() {
+        val events = EvidenceOutcome.entries.flatMap { outcome ->
+            EvidenceStrength.entries.map { strength -> collected(outcome, T0, UUID.randomUUID(), strength) }
+        }
+        deliver(*events.toTypedArray())
+
+        val refs = tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S")
+        assertThat(refs.map { it.outcome to it.strength })
+            .containsExactlyInAnyOrderElementsOf(events.map { it.outcome.name to it.strength.name })
+        assertThat(summary().evidence.satisfied).isEqualTo(EvidenceStrength.entries.size.toLong())
+        assertThat(summary().evidence.notSatisfied).isEqualTo(EvidenceStrength.entries.size.toLong())
+    }
+
+    @Test
+    fun `a replay longer than one batch keeps every event`() {
+        val count = ProjectionReplay.BATCH_SIZE * 2 + 1
+        val events = sequence {
+            yield(collected(NOT_SATISFIED, T0))
+            for (i in 1..count) yield(risk(at = T0.plusSeconds(i.toLong())))
+            // The same evidence again after two flush-and-clear: updated, not inserted twice.
+            yield(collected(SATISFIED, T0.plusSeconds(count + 1L)))
+        }
+
+        tenants.runAs(tenant) { tx.executeWithoutResult { replay.rebuild(events) } }
+
+        assertThat(summary().risks).isEqualTo(count.toLong())
+        assertThat(summary().evidence.satisfied).isEqualTo(1)
+        assertThat(summary().evidence.notSatisfied).isZero()
+    }
+
+    @Test
+    fun `a replay refuses events that are not oldest first`() {
+        val events = sequenceOf(risk(at = T0.plusSeconds(60)), risk(at = T0))
+
+        assertThrows<IllegalArgumentException> {
+            tenants.runAs(tenant) { tx.executeWithoutResult { replay.rebuild(events) } }
+        }
+    }
+}
