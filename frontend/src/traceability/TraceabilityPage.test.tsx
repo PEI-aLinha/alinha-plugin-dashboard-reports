@@ -21,7 +21,7 @@ const EVALUATED: Traceability = {
       status: 'gap',
       controls: [
         {
-          id: 'GR.CO-3-B', title: 'Requisitos legais identificados', level: 'basic', status: 'gap', reason: 'ANSWERED_NO',
+          id: 'GR.CO-3-B', title: 'Requisitos legais identificados', level: 'basic', status: 'gap', reason: 'answered-no',
           actions: [{ id: 'a1', title: 'Fazer o inventário das obrigações legais', status: 'open', dueDate: '2026-12-15' }],
           evidence: [{
             provider: 'code-repository', evidenceId: 'e1', outcome: 'NOT_SATISFIED', strength: 'TECHNICALLY_VERIFIED',
