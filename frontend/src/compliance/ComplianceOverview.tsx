@@ -129,7 +129,6 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
           </li>
         )
       })}
-      <li><Link to={sibling('assessment/results')} relative="path" className={linkClass}>Ver resultados</Link></li>
     </ul>
   )
 }

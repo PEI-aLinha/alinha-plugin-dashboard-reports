@@ -93,7 +93,8 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(coverage).findByText('62%')).toBeTruthy()
     expect(within(coverage).getByText('NIS2 (QNRCS)')).toBeTruthy()
     expect(within(coverage).getByText('7')).toBeTruthy()
-    expect(within(coverage).getByRole('link', { name: 'Ver resultados' }).getAttribute('href')).toBe('/org/acme/assessment/results')
+    // No link to the results until assessment#47 adds the page.
+    expect(within(coverage).queryByRole('link')).toBeNull()
 
     const deadlines = await card('Próximos prazos')
     expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos')).toBeTruthy()
