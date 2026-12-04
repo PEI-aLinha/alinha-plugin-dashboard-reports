@@ -180,7 +180,7 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
   if (dashboard.evidence.length === 0) {
     return (
       <div className="flex flex-col items-start gap-2 text-sm text-ink-soft">
-        <p>Ainda não ligou nenhuma integração. Com ela, a plataforma verifica algumas medidas sozinha.</p>
+        <p>Ainda não há verificações automáticas. Com uma integração ligada, a plataforma verifica algumas medidas sozinha.</p>
         <Link to={sibling('integrations')} relative="path" className={linkClass}>Ver integrações</Link>
       </div>
     )
