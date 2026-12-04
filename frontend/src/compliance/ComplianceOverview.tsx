@@ -24,12 +24,13 @@ const sibling = (path: string) => `../${path}`
 const linkClass = 'text-sm font-bold text-brand hover:underline'
 
 /**
- * The client's compliance dashboard (dashboard-reports#4, FR27, US25), shown on the home once the consultant validated
- * the assessment: coverage per framework, the next roadmap deadlines, the technical evidence, the top risks and the
- * consultant. Each card loads on its own, so a source that fails or is not granted never hides the others. The figures
- * are the Compliance Engine's and the read models' (NFR05): nothing is computed here.
+ * The organization's compliance dashboard (dashboard-reports#4, FR27, US25), shown once an assessment is validated:
+ * coverage per framework, the roadmap deadlines, the technical evidence, the top risks and, for the client, who to
+ * contact. The consultant sees the same cards on their overview of the client, without the contact (it is them). Each
+ * card loads on its own, so a source that fails or is not granted never hides the others. The figures are the
+ * Compliance Engine's and the read models' (NFR05): nothing is computed here.
  */
-export function ComplianceOverview() {
+export function ComplianceOverview({ audience = 'client' }: { audience?: 'client' | 'consultant' }) {
   const { summary, roadmap, risks } = useComplianceData()
   return (
     <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
@@ -49,9 +50,11 @@ export function ComplianceOverview() {
         <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Evidências técnicas" state={summary}>
           {(d) => <Evidence dashboard={d} />}
         </Widget>
-        <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="O seu consultor" state={summary}>
-          {(d) => <Consultant dashboard={d} />}
-        </Widget>
+        {audience === 'client' && (
+          <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="O seu consultor" state={summary}>
+            {(d) => <Consultant dashboard={d} />}
+          </Widget>
+        )}
       </div>
     </section>
   )

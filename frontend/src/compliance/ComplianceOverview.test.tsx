@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
-import { ClientHomePage } from '../pages/DashboardReportsPage'
+import { ClientHomePage, ConsultantOverviewPage } from '../pages/DashboardReportsPage'
 import { ROADMAP_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
 
 afterEach(cleanup)
@@ -50,6 +50,7 @@ function renderHome(
   status: string | { items: ReturnType<typeof assessment>[] },
   answers: Answers = {},
   can: PluginHost['can'] = () => true,
+  area: 'client' | 'consultant' = 'client',
 ) {
   const items = typeof status === 'string' ? [assessment(status)] : status.items
   const routes: Answers = {
@@ -67,10 +68,12 @@ function renderHome(
   })
   const host: PluginHost = {
     tenantId: ACME.id, organization: ACME, organizations: [ACME],
-    user: { id: 'u1', name: 'Rui Almeida', roles: ['responsible'] },
+    user: area === 'client' ? { id: 'u1', name: 'Rui Almeida', roles: ['responsible'] } : { id: 'u2', name: 'Marta Sousa', roles: ['consultant'] },
     can, api: api as PluginHost['api'], reauthenticate: async () => {},
   }
-  const router = createMemoryRouter([{ path: '/org/acme/dashboard', element: <ClientHomePage /> }], { initialEntries: ['/org/acme/dashboard'] })
+  const path = area === 'client' ? '/org/acme/dashboard' : '/portfolio/acme/dashboard'
+  const page = area === 'client' ? <ClientHomePage /> : <ConsultantOverviewPage />
+  const router = createMemoryRouter([{ path, element: page }], { initialEntries: [path] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PluginHostContext.Provider value={host}><RouterProvider router={router} /></PluginHostContext.Provider>
@@ -189,6 +192,22 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     expect(await screen.findByText('Continuar avaliação')).toBeTruthy()
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
+  })
+
+  it('the consultant sees the same cards on the client overview, without the contact card', async () => {
+    renderHome('validated', {}, () => true, 'consultant')
+
+    expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 3, name: 'O seu consultor' })).toBeNull()
+  })
+
+  it('the consultant without dashboard:read sees no dashboard', async () => {
+    const api = renderHome('validated', {}, (resource) => resource !== 'dashboard', 'consultant')
+
+    expect(await screen.findByText('O plano de ação foi validado')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
+    expect(asked(api, SUMMARY_PATH)).toBe(false)
   })
 
   it('a new organization: no validated evaluation, no evidence, no consultant yet', async () => {

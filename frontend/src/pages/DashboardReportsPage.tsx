@@ -201,12 +201,13 @@ export function ClientHomePage() {
 
 /** Consultant overview of one client (`/portfolio/:org/dashboard`): the client's state and what is pending. */
 export function ConsultantOverviewPage() {
-  const { organization } = useHost()
+  const { organization, can } = useHost()
   const subtitle = organization ? `Ponto de situação de ${organization.name}.` : 'Ponto de situação deste cliente.'
   return (
     <HomeBody
       header={<PageHeader title="Visão geral" subtitle={subtitle} />}
       step={consultantStep}
+      validated={can('dashboard', 'read') ? <ComplianceOverview audience="consultant" /> : undefined}
       fallback={{
         icon: assessmentIcon,
         eyebrow: 'Avaliação',
