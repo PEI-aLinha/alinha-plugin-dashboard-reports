@@ -15,10 +15,15 @@ class DashboardReportsPlugin : AlinhaPlugin {
         version = "0.1.0",
         publishes = setOf(),
         consumes = setOf(),
-        permissions = setOf(PORTFOLIO_READ, TRACEABILITY_READ),
+        permissions = setOf(PORTFOLIO_READ, TRACEABILITY_READ, DASHBOARD_READ),
         // Only consultants have a portfolio: the client's people see their own organization's dashboard.
         // Traceability is the consultant's working view of one client (alinha#26), with unvalidated results.
-        rolePermissions = mapOf("consultant" to setOf(PORTFOLIO_READ, TRACEABILITY_READ)),
+        // The compliance dashboard (#4) is the Designated Officer's and their consultant's; an analyst sees only the
+        // tasks assigned to them (least privilege, docs/rbac.md).
+        rolePermissions = mapOf(
+            "consultant" to setOf(PORTFOLIO_READ, TRACEABILITY_READ, DASHBOARD_READ),
+            "responsible" to setOf(DASHBOARD_READ),
+        ),
     )
 
     private companion object {
@@ -27,5 +32,8 @@ class DashboardReportsPlugin : AlinhaPlugin {
 
         /** Requirement -> controls -> gaps -> actions -> evidence (alinha#26): `/portfolio/:org/traceability`. */
         const val TRACEABILITY_READ = "traceability:read"
+
+        /** The organization's compliance dashboard (#4): `GET /api/dashboard-reports/summary`, on the client home. */
+        const val DASHBOARD_READ = "dashboard:read"
     }
 }

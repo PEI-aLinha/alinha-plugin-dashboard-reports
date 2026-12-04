@@ -88,9 +88,9 @@ describe('ClientHomePage (dashboard-reports#22)', () => {
     expect(screen.getByText('Oficial (CNCS)')).toBeTruthy()
   })
 
-  it('a submitted assessment waits for the consultant, with nothing to click', async () => {
+  it('a submitted assessment waits for validation, with nothing to click', async () => {
     renderAt('client', answering(scope(true), [assessment('evaluated')]))
-    expect(await screen.findByRole('heading', { name: 'A aguardar o seu consultor' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'A aguardar validação' })).toBeTruthy()
     expect(screen.queryByRole('link')).toBeNull()
   })
 

@@ -5,6 +5,7 @@ import { formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, buttonClass, Card, ErrorState, Eyebrow, PageHeader, SkeletonRows } from '@alinha/ui'
 import { NIS2_LABEL, type HomeState, type ScopeSummary } from '../home/homeState'
 import { useHomeData } from '../home/useHomeData'
+import { ComplianceOverview } from '../compliance/ComplianceOverview'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -50,15 +51,15 @@ function clientStep(state: HomeState): Step {
       return {
         icon: <Clock className="size-5" aria-hidden />,
         eyebrow: 'Avaliação submetida',
-        title: 'A aguardar o seu consultor',
-        body: `Submeteu a avaliação a ${formatDate(state.updatedAt)}. O seu consultor está a rever os resultados e o plano de ação; avisamos quando estiverem prontos.`,
+        title: 'A aguardar validação',
+        body: `Submeteu a avaliação a ${formatDate(state.updatedAt)}. Os resultados e o plano de ação estão a ser revistos; avisamos quando estiverem prontos.`,
       }
     case 'validated':
       return {
         icon: <CheckCircle2 className="size-5" aria-hidden />,
         eyebrow: 'Avaliação validada',
         title: 'O seu plano de ação está pronto',
-        body: `O seu consultor validou a avaliação a ${formatDate(state.updatedAt)}. Veja os riscos e as ações recomendadas.`,
+        body: `A avaliação foi validada a ${formatDate(state.updatedAt)}. Veja os riscos e as ações recomendadas.`,
         action: { label: 'Ver riscos', to: sibling('risks') },
       }
   }
@@ -153,7 +154,13 @@ function Nis2Card({ scope }: { scope: ScopeSummary }) {
   )
 }
 
-function HomeBody({ header, step, fallback }: { header: ReactNode; step: (state: HomeState) => Step; fallback: Step }) {
+function HomeBody({ header, step, fallback, validated }: {
+  header: ReactNode
+  step: (state: HomeState) => Step
+  fallback: Step
+  /** What to show under the step once some assessment is validated (the compliance dashboard, #4). */
+  validated?: ReactNode
+}) {
   const data = useHomeData()
   if (data.error) return <>{header}<ErrorState error={data.error} onRetry={data.refetch} /></>
   if (data.isPending || !data.scope) return <>{header}<SkeletonRows rows={3} label="A carregar o ponto de situação…" /></>
@@ -164,6 +171,7 @@ function HomeBody({ header, step, fallback }: { header: ReactNode; step: (state:
         <StepCard step={data.state ? step(data.state) : fallback} />
         <Nis2Card scope={data.scope} />
       </div>
+      {data.validated && validated}
     </>
   )
 }
@@ -172,12 +180,14 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
 /** Client area home page (`/org/:org/dashboard`): where the organization is, and the next step (dashboard-reports#22). */
 export function ClientHomePage() {
-  const { user, organization } = useHost()
+  const { user, organization, can } = useHost()
   const subtitle = organization ? `O ponto de situação de ${organization.name}.` : 'O ponto de situação da sua organização.'
   return (
     <HomeBody
       header={<PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />}
       step={clientStep}
+      // The compliance dashboard (#4): the Designated Officer's, never an analyst's (no dashboard:read).
+      validated={can('dashboard', 'read') ? <ComplianceOverview /> : undefined}
       fallback={{
         icon: <ListTodo className="size-5" aria-hidden />,
         eyebrow: 'O seu trabalho',
@@ -191,12 +201,13 @@ export function ClientHomePage() {
 
 /** Consultant overview of one client (`/portfolio/:org/dashboard`): the client's state and what is pending. */
 export function ConsultantOverviewPage() {
-  const { organization } = useHost()
+  const { organization, can } = useHost()
   const subtitle = organization ? `Ponto de situação de ${organization.name}.` : 'Ponto de situação deste cliente.'
   return (
     <HomeBody
       header={<PageHeader title="Visão geral" subtitle={subtitle} />}
       step={consultantStep}
+      validated={can('dashboard', 'read') ? <ComplianceOverview audience="consultant" /> : undefined}
       fallback={{
         icon: assessmentIcon,
         eyebrow: 'Avaliação',
