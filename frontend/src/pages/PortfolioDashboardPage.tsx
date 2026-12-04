@@ -3,11 +3,12 @@ import { Briefcase } from 'lucide-react'
 import type { PortfolioSummaryDto } from '@alinha/api-client'
 import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { Badge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
-import { attentionReasons, clientStatus, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
+import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
 
 const STATUS_LABEL: Record<ClientStatus, string> = {
   attention: 'Precisa de atenção',
   'not-assessed': 'Sem avaliação',
+  assessed: 'Avaliado',
   'up-to-date': 'Sem pendentes',
 }
 
@@ -44,8 +45,13 @@ export function PortfolioDashboardPage() {
   if (summary.isError && !notYet) return <>{header}<ErrorState error={summary.error} onRetry={() => summary.refetch()} /></>
 
   const rows = portfolioRows(organizations, summary.data?.items ?? [])
-  const needAttention = rows.filter((r) => clientStatus(r.summary) === 'attention').length
-  const pending = rows.reduce((n, r) => n + (r.summary?.pendingValidations ?? 0), 0)
+  // Without the figures, or when no client's count is known, the cards say "—", never a 0 nobody counted (#23).
+  const noCounts = rows.some((r) => r.summary) && !rows.some((r) => r.summary && hasWorkflowCounts(r.summary))
+  const needAttention = notYet || noCounts ? null : rows.filter((r) => clientStatus(r.summary) === 'attention').length
+  const pendingCounts = rows.flatMap((r) => (r.summary ? [knownValue(r.summary, 'pendingValidations')] : []))
+    .filter((n): n is number => n !== null)
+  const pending = notYet || (rows.some((r) => r.summary) && pendingCounts.length === 0) ? null : pendingCounts.reduce((n, c) => n + c, 0)
+  const gaps = (row: PortfolioRow) => (row.summary ? knownValue(row.summary, 'openGaps') : null)
 
   const columns: ColumnDef<PortfolioRow>[] = [
     {
@@ -59,7 +65,7 @@ export function PortfolioDashboardPage() {
     },
     { id: 'status', header: 'Estado', cell: ({ row }) => <StatusCell row={row.original} />, meta: { width: 260 } },
     { id: 'coverage', header: 'Cobertura', cell: ({ row }) => formatPercent(row.original.summary?.coverage), meta: { width: 110, align: 'right' } },
-    { id: 'gaps', header: 'Lacunas', cell: ({ row }) => formatNumber(row.original.summary?.openGaps), meta: { width: 100, align: 'right' } },
+    { id: 'gaps', header: 'Lacunas', cell: ({ row }) => formatNumber(gaps(row.original)), meta: { width: 100, align: 'right' } },
     {
       id: 'assessed',
       header: 'Última avaliação',
@@ -93,7 +99,7 @@ export function PortfolioDashboardPage() {
             <span className="font-semibold">{r.organization.name}</span>
             <StatusCell row={r} />
             <span className="text-[0.8125rem] text-muted">
-              Cobertura {formatPercent(r.summary?.coverage)} · {formatNumber(r.summary?.openGaps)} lacunas
+              Cobertura {formatPercent(r.summary?.coverage)} · {formatNumber(gaps(r))} lacunas
             </span>
           </div>
         )}

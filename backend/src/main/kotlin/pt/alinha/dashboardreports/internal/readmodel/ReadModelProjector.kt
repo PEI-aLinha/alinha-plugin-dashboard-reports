@@ -18,6 +18,9 @@ import java.util.UUID
  * both updated, @Version) or a unique-key violation (a row both inserted). [ReadModelListeners] retries it in a new
  * transaction, which sees the committed row. If it still fails, the listener rethrows, so the Modulith event
  * publication stays incomplete (docs/events.md: nothing redelivers it yet; a replay rebuilds the tenant).
+ *
+ * Not audited, on purpose (RNF04): these rows are derived from events whose writes the publishing plugin already
+ * audited, carry no user input and can be rebuilt. Any other write of this plugin goes to the AuditTrail.
  */
 @Component
 class ReadModelProjector(

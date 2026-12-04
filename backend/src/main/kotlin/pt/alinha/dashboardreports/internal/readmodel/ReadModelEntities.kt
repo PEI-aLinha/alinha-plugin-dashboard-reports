@@ -11,18 +11,31 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import pt.alinha.core.tenant.TenantOwnedEntity
 import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceOutcome.NOT_SATISFIED
 import pt.alinha.pluginapi.EvidenceStrength
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /*
- * Each event only touches its own columns, and only when it is newer than what they hold. So the same event twice
- * changes nothing, and events in any order end in the same row (dashboard-reports#2's test cases).
+ * Each event only touches its own columns, and only when it is newer than what they hold; two events of the same
+ * instant are settled by their content (below), never by which came last. So the same event twice changes nothing,
+ * and events in any order end in the same row (dashboard-reports#2's test cases).
  *
  * That "newer than" check reads the row as loaded, so every row an event updates has a @Version: if two deliveries
  * load the same row on separate threads, the second commit fails (optimistic lock) instead of overwriting the first,
  * and its retry re-applies the event to the committed row, where the check is then right.
  */
+
+/** An event's instant at the precision PostgreSQL keeps, so that a redelivery compares equal to the stored value. */
+internal fun Instant.asStored(): Instant = truncatedTo(ChronoUnit.MICROS)
+
+/** What one collection says about a piece of evidence. */
+private data class Collection(val outcome: EvidenceOutcome, val strength: EvidenceStrength, val controls: String)
+
+/** Between two collections of the same instant, the greater one is kept: a failed check, then the weaker proof. */
+private val MOST_CAUTIOUS =
+    compareBy<Collection>({ it.outcome == NOT_SATISFIED }, { -it.strength.ordinal }, { it.controls })
 
 @Entity
 @Table(schema = "dashboardreports", name = "assessment_summary")
@@ -41,21 +54,32 @@ class AssessmentSummaryEntity(
     @Column(name = "validated_at")
     var validatedAt: Instant? = null
         protected set
+    var coverage: Double? = null
+        protected set
+    @Column(name = "open_gaps")
+    var openGaps: Int? = null
+        protected set
     @Version
     @Column(nullable = false)
     var version: Long = 0
         protected set
 
+    /** The same instant is the same evaluation delivered again: figures already known are never replaced. */
     fun evaluated(e: AssessmentWasEvaluated) {
-        if (evaluatedAt?.isAfter(e.occurredAt) == true) return
+        val at = e.occurredAt.asStored()
+        if (evaluatedAt?.isAfter(at) == true) return
+        val again = evaluatedAt == at
         framework = e.framework
         catalogueVersion = e.catalogueVersion
-        evaluatedAt = e.occurredAt
+        evaluatedAt = at
+        coverage = if (again) coverage ?: e.coverage else e.coverage
+        openGaps = if (again) openGaps ?: e.openGaps else e.openGaps
     }
 
     fun validated(e: RoadmapWasValidated) {
-        if (validatedAt?.isAfter(e.occurredAt) == true) return
-        validatedAt = e.occurredAt
+        val at = e.occurredAt.asStored()
+        if (validatedAt?.isAfter(at) == true) return
+        validatedAt = at
     }
 }
 
@@ -87,7 +111,7 @@ class EvidenceEntryEntity(
     var controlIds: Array<String> = e.controlIds.sorted().toTypedArray()
         protected set
     @Column(name = "collected_at", nullable = false)
-    var collectedAt: Instant = e.occurredAt
+    var collectedAt: Instant = e.occurredAt.asStored()
         protected set
     @Version
     @Column(nullable = false)
@@ -96,11 +120,16 @@ class EvidenceEntryEntity(
 
     /** A newer collection of the same evidence replaces it (e.g. a check that passes again). */
     fun collected(e: EvidenceWasCollected) {
-        if (collectedAt.isAfter(e.occurredAt)) return
+        val at = e.occurredAt.asStored()
+        if (collectedAt.isAfter(at)) return
+        val controls = e.controlIds.sorted()
+        val stored = Collection(outcome, strength, controlIds.joinToString(","))
+        val incoming = Collection(e.outcome, e.strength, controls.joinToString(","))
+        if (collectedAt == at && MOST_CAUTIOUS.compare(incoming, stored) <= 0) return
         outcome = e.outcome
         strength = e.strength
-        controlIds = e.controlIds.sorted().toTypedArray()
-        collectedAt = e.occurredAt
+        controlIds = controls.toTypedArray()
+        collectedAt = at
     }
 }
 
@@ -114,16 +143,18 @@ class ConsultantAssignmentEntity(
     var consultantId: String = e.consultantId
         protected set
     @Column(name = "assigned_at", nullable = false)
-    var assignedAt: Instant = e.occurredAt
+    var assignedAt: Instant = e.occurredAt.asStored()
         protected set
     @Version
     @Column(nullable = false)
     var version: Long = 0
         protected set
 
+    /** Two assignments of the same instant: the greater `sub` is kept, an arbitrary but repeatable choice. */
     fun assigned(e: ConsultantWasAssigned) {
-        if (assignedAt.isAfter(e.occurredAt)) return
+        val at = e.occurredAt.asStored()
+        if (assignedAt.isAfter(at) || (assignedAt == at && consultantId >= e.consultantId)) return
         consultantId = e.consultantId
-        assignedAt = e.occurredAt
+        assignedAt = at
     }
 }

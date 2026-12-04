@@ -76,6 +76,32 @@ class ReadModelIntegrationTest {
     }
 
     @Test
+    fun `an evaluation's coverage and open gaps reach the summary, and an older one never replaces them`() {
+        // Arrange
+        val newer = AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, T0.plusSeconds(60), coverage = 0.75, openGaps = 4)
+        val older = AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, T0, coverage = 0.1, openGaps = 30)
+
+        // Act
+        deliver(newer, older)
+
+        // Assert
+        assertThat(summary().frameworks).singleElement().satisfies({
+            assertThat(it.coverage).isEqualTo(0.75)
+            assertThat(it.openGaps).isEqualTo(4)
+        })
+    }
+
+    @Test
+    fun `an evaluation without figures leaves them unknown`() {
+        deliver(evaluated())
+
+        assertThat(summary().frameworks).singleElement().satisfies({
+            assertThat(it.coverage).isNull()
+            assertThat(it.openGaps).isNull()
+        })
+    }
+
+    @Test
     fun `the same event delivered twice gives the same projection`() {
         val risk = risk()
         deliver(evaluated(), risk, collected(SATISFIED, T0))
@@ -111,6 +137,57 @@ class ReadModelIntegrationTest {
 
         assertThat(summary().evidence.satisfied).isEqualTo(1)
         assertThat(summary().evidence.notSatisfied).isZero()
+    }
+
+    @Test
+    fun `events of the same instant end in the same state in any order`() {
+        val events = listOf(
+            collected(SATISFIED, T0), collected(NOT_SATISFIED, T0),
+            assigned("sub-ana", T0), assigned("sub-marta", T0),
+        )
+        val other = TenantId(UUID.randomUUID())
+
+        events.forEach { deliver(it) }
+        events.reversed().forEach { event ->
+            val copy = when (event) {
+                is EvidenceWasCollected -> event.copy(tenantId = other)
+                is ConsultantWasAssigned -> event.copy(tenantId = other)
+                else -> event
+            }
+            deliver(copy, as_ = other)
+        }
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        assertThat(summary().consultantId).isEqualTo("sub-marta")
+        assertThat(summary(other)).isEqualTo(summary())
+    }
+
+    @Test
+    fun `an evaluation delivered again without figures keeps the ones already stored`() {
+        val at = T0.plusNanos(123_456_789)
+        deliver(evaluated(at).copy(coverage = 0.6, openGaps = 3))
+
+        deliver(evaluated(at))
+
+        assertThat(summary().frameworks.single().coverage).isEqualTo(0.6)
+        assertThat(summary().frameworks.single().openGaps).isEqualTo(3)
+    }
+
+    @Test
+    fun `the latest assessment of a framework is one, whatever order two of the same instant arrived in`() {
+        val low = UUID.fromString("10000000-0000-0000-0000-000000000000")
+        val high = UUID.fromString("f0000000-0000-0000-0000-000000000000")
+        val other = TenantId(UUID.randomUUID())
+        fun of(id: UUID, at: Instant = T0, tenant: TenantId = this.tenant) =
+            AssessmentWasEvaluated(tenant, id, "nis2-qnrcs", 1, at)
+
+        deliver(of(high))
+        deliver(of(low))
+        deliver(of(UUID.randomUUID(), T0.minusSeconds(60)))
+        // Another organization's newer evaluation of the same framework must not hide this one's.
+        deliver(of(UUID.randomUUID(), T0.plusSeconds(60), other), as_ = other)
+
+        assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(high)
     }
 
     @Test
@@ -168,6 +245,32 @@ class ReadModelIntegrationTest {
         assertThat(byControl.keys).containsExactlyInAnyOrder("PR.SP-4-S", "PR.AC-1-B")
         assertThat(byControl.getValue("PR.SP-4-S").single().outcome).isEqualTo("NOT_SATISFIED")
         assertThat(byControl.getValue("PR.SP-4-S").single().provider).isEqualTo("code-repository")
+    }
+
+    @Test
+    fun `a new run of a provider replaces its previous evidence, whatever order they arrive in`() {
+        // Arrange: providers mint a new evidence id for every check on every run; one run, one instant.
+        val monday = collected(NOT_SATISFIED, T0, UUID.randomUUID())
+        val tuesday = collected(SATISFIED, T0.plusSeconds(86_400), UUID.randomUUID())
+        val otherProvider = collected(NOT_SATISFIED, T0, UUID.randomUUID()).copy(provider = "external-surface")
+
+        // Act: Monday's run is delivered late.
+        deliver(tuesday, monday, otherProvider)
+
+        // Assert: Monday's failure is history; the other provider's only run is still current.
+        assertThat(summary().evidence).isEqualTo(EvidenceSummary(1, 1, tuesday.occurredAt))
+        assertThat(tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S").map { it.evidenceId })
+            .containsExactly(tuesday.evidenceId, otherProvider.evidenceId)
+    }
+
+    @Test
+    fun `another tenant's later run never replaces this tenant's evidence`() {
+        val other = TenantId(UUID.randomUUID())
+        deliver(collected(NOT_SATISFIED, T0))
+        deliver(collected(SATISFIED, T0.plusSeconds(60), UUID.randomUUID()).copy(tenantId = other), as_ = other)
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        assertThat(tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S")).hasSize(1)
     }
 
     @Test

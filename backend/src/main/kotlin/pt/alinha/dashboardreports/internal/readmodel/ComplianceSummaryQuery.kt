@@ -16,6 +16,9 @@ data class FrameworkSummary(
     val evaluatedAt: Instant,
     val validated: Boolean,
     val validatedAt: Instant?,
+    /** The Compliance Engine's coverage (0..1) and controls not compliant; null when not known. */
+    val coverage: Double? = null,
+    val openGaps: Int? = null,
 )
 
 data class EvidenceSummary(val satisfied: Long, val notSatisfied: Long, val lastCollectedAt: Instant?)
@@ -46,35 +49,35 @@ class ComplianceSummaryQuery(
         risks = risks.countBy(),
         // Counted in the database: the summary never loads the evidence rows.
         evidence = EvidenceSummary(
-            satisfied = evidence.countByOutcome(EvidenceOutcome.SATISFIED),
-            notSatisfied = evidence.countByOutcome(EvidenceOutcome.NOT_SATISFIED),
+            satisfied = evidence.countCurrent(EvidenceOutcome.SATISFIED),
+            notSatisfied = evidence.countCurrent(EvidenceOutcome.NOT_SATISFIED),
             lastCollectedAt = evidence.lastCollectedAt(),
         ),
         consultantId = consultants.findFirstBy()?.consultantId,
     )
 
-    /** For the traceability view: the collected evidence of the current tenant, by control id. */
+    /** For the traceability view: each provider's latest run of evidence, in the current tenant, by control id. */
     @Transactional(readOnly = true)
     override fun byControl(): Map<String, List<EvidenceRef>> =
-        evidence.findAllBy()
+        evidence.findCurrent()
             .flatMap { e -> e.controlIds.map { it to EvidenceRef(e.provider, e.evidenceId, e.outcome.name, e.strength.name, e.collectedAt) } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, refs) -> refs.sortedByDescending { it.collectedAt } }
+
+    /** The latest evaluated assessment of each framework, without the rest of the summary (the portfolio, #23). */
+    @Transactional(readOnly = true)
+    fun frameworks(): List<FrameworkSummary> = latestPerFramework()
 
     /**
      * Only assessments that were evaluated: a validation that arrived first (out of order) has no framework yet, and
      * shows once its evaluation does.
      */
     private fun latestPerFramework(): List<FrameworkSummary> =
-        assessments.findAllBy()
-            .filter { it.framework != null && it.evaluatedAt != null && it.catalogueVersion != null }
-            .groupBy { it.framework!! }
-            .map { (framework, rows) ->
-                val latest = rows.maxBy { it.evaluatedAt!! }
-                FrameworkSummary(
-                    framework, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
-                    validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
-                )
-            }
-            .sortedBy { it.framework }
+        assessments.latestPerFramework().map { latest ->
+            FrameworkSummary(
+                latest.framework!!, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
+                validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
+                coverage = latest.coverage, openGaps = latest.openGaps,
+            )
+        }
 }
