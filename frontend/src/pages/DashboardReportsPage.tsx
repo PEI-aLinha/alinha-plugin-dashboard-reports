@@ -51,15 +51,15 @@ function clientStep(state: HomeState): Step {
       return {
         icon: <Clock className="size-5" aria-hidden />,
         eyebrow: 'Avaliação submetida',
-        title: 'A aguardar o seu consultor',
-        body: `Submeteu a avaliação a ${formatDate(state.updatedAt)}. O seu consultor está a rever os resultados e o plano de ação; avisamos quando estiverem prontos.`,
+        title: 'A aguardar validação',
+        body: `Submeteu a avaliação a ${formatDate(state.updatedAt)}. Os resultados e o plano de ação estão a ser revistos; avisamos quando estiverem prontos.`,
       }
     case 'validated':
       return {
         icon: <CheckCircle2 className="size-5" aria-hidden />,
         eyebrow: 'Avaliação validada',
         title: 'O seu plano de ação está pronto',
-        body: `O seu consultor validou a avaliação a ${formatDate(state.updatedAt)}. Veja os riscos e as ações recomendadas.`,
+        body: `A avaliação foi validada a ${formatDate(state.updatedAt)}. Veja os riscos e as ações recomendadas.`,
         action: { label: 'Ver riscos', to: sibling('risks') },
       }
   }

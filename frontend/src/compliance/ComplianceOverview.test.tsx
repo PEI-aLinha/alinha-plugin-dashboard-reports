@@ -109,7 +109,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(within(evidence).getByText('1 com falhas')).toBeTruthy()
     expect(within(evidence).getByText('Tudo em ordem')).toBeTruthy()
 
-    const consultant = await card('O seu consultor')
+    const consultant = await card('Contacto para urgências')
     expect(within(consultant).getByText('Marta Sousa')).toBeTruthy()
     expect(within(consultant).getByRole('link', { name: 'marta@alinha.pt' }).getAttribute('href')).toBe('mailto:marta@alinha.pt')
   })
@@ -117,7 +117,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('before validation shows no dashboard and asks for none of its data', async () => {
     const api = renderHome('evaluated')
 
-    expect(await screen.findByText('A aguardar o seu consultor')).toBeTruthy()
+    expect(await screen.findByText('A aguardar validação')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
     expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAP_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
   })
@@ -142,7 +142,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     const coverage = await card('Cobertura por regulamento')
     expect((await within(coverage).findAllByText('—')).length).toBe(2)
     expect(within(coverage).queryByRole('progressbar')).toBeNull()
-    expect(within(await card('O seu consultor')).queryByRole('link')).toBeNull()
+    expect(within(await card('Contacto para urgências')).queryByRole('link')).toBeNull()
   })
 
   it('no roadmap yet and a closed register say so, without failing the other cards', async () => {
@@ -152,7 +152,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     })
 
     expect(await within(await card('Próximos prazos')).findByText('O plano de ação ainda não está disponível.')).toBeTruthy()
-    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem quando a consultora validar a avaliação.')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
 
@@ -172,7 +172,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     })
 
     expect(await within(await card('Próximos prazos')).findByText('O plano de ação ainda não está disponível.')).toBeTruthy()
-    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem quando a consultora validar a avaliação.')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
     expect(screen.queryByText('Não foi possível carregar estes dados.')).toBeNull()
   })
 
@@ -199,7 +199,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
-    expect(screen.queryByRole('heading', { level: 3, name: 'O seu consultor' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Contacto para urgências' })).toBeNull()
   })
 
   it('the consultant without dashboard:read sees no dashboard', async () => {
@@ -213,8 +213,8 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('a new organization: no validated evaluation, no evidence, no consultant yet', async () => {
     renderHome('validated', { [SUMMARY_PATH]: () => ({ frameworks: [], evidence: [], consultant: null }) })
 
-    expect(await within(await card('Cobertura por regulamento')).findByText('Aparece quando a consultora validar a primeira avaliação.')).toBeTruthy()
+    expect(await within(await card('Cobertura por regulamento')).findByText('Aparece depois de a primeira avaliação ser validada.')).toBeTruthy()
     expect(within(await card('Evidências técnicas')).getByRole('link', { name: 'Ver integrações' })).toBeTruthy()
-    expect(within(await card('O seu consultor')).getByText('A sua organização ainda não tem consultor atribuído.')).toBeTruthy()
+    expect(within(await card('Contacto para urgências')).getByText('Ainda não há ninguém atribuído para acompanhar a sua organização.')).toBeTruthy()
   })
 })

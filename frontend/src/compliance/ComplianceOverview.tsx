@@ -44,14 +44,14 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: 'client
           {(r) => <Deadlines actions={r.actions} />}
         </Widget>
         <Widget icon={<ShieldAlert className="size-4" aria-hidden />} title="Riscos principais" state={risks}
-          missing="Os riscos aparecem quando a consultora validar a avaliação.">
+          missing="Os riscos aparecem depois de a avaliação ser validada.">
           {(r) => <TopRisks risks={r.items} />}
         </Widget>
         <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Evidências técnicas" state={summary}>
           {(d) => <Evidence dashboard={d} />}
         </Widget>
         {audience === 'client' && (
-          <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="O seu consultor" state={summary}>
+          <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="Contacto para urgências" state={summary}>
             {(d) => <Consultant dashboard={d} />}
           </Widget>
         )}
@@ -102,7 +102,7 @@ function Widget<T>({ icon, title, state, missing, children }: {
 
 function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
   if (dashboard.frameworks.length === 0) {
-    return <p className="text-sm text-ink-soft">Aparece quando a consultora validar a primeira avaliação.</p>
+    return <p className="text-sm text-ink-soft">Aparece depois de a primeira avaliação ser validada.</p>
   }
   return (
     <ul className="flex flex-col gap-3" aria-label="Cobertura por regulamento">
@@ -204,12 +204,12 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
 
 function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
   const consultant = dashboard.consultant
-  if (!consultant) return <p className="text-sm text-ink-soft">A sua organização ainda não tem consultor atribuído.</p>
+  if (!consultant) return <p className="text-sm text-ink-soft">Ainda não há ninguém atribuído para acompanhar a sua organização.</p>
   const email = consultant.email
   return (
     <div className="flex flex-col gap-1.5 text-sm">
-      <Eyebrow>Contacto para urgências</Eyebrow>
-      <p className="text-[0.9375rem] font-bold">{consultant.name ?? 'O seu consultor'}</p>
+      <Eyebrow>Quem acompanha a sua organização</Eyebrow>
+      <p className="text-[0.9375rem] font-bold">{consultant.name ?? 'Nome por indicar'}</p>
       {email
         ? <a href={`mailto:${email}`} className={linkClass}>{email}</a>
         : <p className="text-ink-soft">Email: {UNKNOWN}</p>}
