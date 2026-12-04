@@ -161,7 +161,9 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     const coverage = await card('Cobertura por regulamento')
     expect(await within(coverage).findByText('Não foi possível carregar estes dados.')).toBeTruthy()
-    expect(within(coverage).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(within(coverage).getByRole('button', { name: 'Tentar de novo: Cobertura por regulamento' })).toBeTruthy()
+    // The three summary cards fail together; each retry says which card it is for.
+    expect(within(await card('Evidências técnicas')).getByRole('button', { name: 'Tentar de novo: Evidências técnicas' })).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
   })
 

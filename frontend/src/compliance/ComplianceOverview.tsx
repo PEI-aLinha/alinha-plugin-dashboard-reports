@@ -83,7 +83,9 @@ function Widget<T>({ icon, title, state, missing, children }: {
     body = (
       <div role="alert" className="flex flex-col items-start gap-2 text-sm text-ink-soft">
         <p>Não foi possível carregar estes dados.</p>
-        <button type="button" className={linkClass} onClick={() => void state.refetch()}>Tentar de novo</button>
+        <button type="button" className={linkClass} aria-label={`Tentar de novo: ${title}`} onClick={() => void state.refetch()}>
+          Tentar de novo
+        </button>
       </div>
     )
   } else if (state.isPending || state.data === undefined) {
