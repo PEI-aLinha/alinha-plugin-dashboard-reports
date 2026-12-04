@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageText, deadlines, frameworkLabel, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
+import { coveragePercent, coverageText, deadlines, frameworkLabel, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
 
 const action = (id: string, dueOn: string | null, rank: number): RoadmapAction => ({ id, title: `Ação ${id}`, dueOn, rank })
 
@@ -45,6 +45,12 @@ describe('labels', () => {
     expect(coverageText(null)).toBe('—')
   })
 
+  it('never shows 100% while something is still missing', () => {
+    expect(coveragePercent(0.996)).toBe(99)
+    expect(coverageText(0.996)).toBe('99%')
+    expect(coverageText(1)).toBe('100%')
+  })
+
   it('never shows a provider by its id', () => {
     expect(providerLabel('code-repository')).toBe('Repositório de código')
     expect(providerLabel('acme-siem')).toBe('Outra integração')
@@ -60,7 +66,9 @@ describe('labels', () => {
     expect(riskTitle({ threat: 'Ransomware', plainLanguage: '  ' })).toBe('Ransomware')
   })
 
-  it("gives today's date in the local time zone", () => {
-    expect(todayIso(new Date(2026, 11, 3, 23, 30))).toBe('2026-12-03')
+  it("gives today's date in Lisbon, whatever the browser's time zone", () => {
+    expect(todayIso(new Date('2026-12-03T23:30:00Z'))).toBe('2026-12-03')
+    expect(todayIso(new Date('2026-07-03T23:30:00Z'))).toBe('2026-07-04') // summer time, UTC+1
+    expect(todayIso(new Date('2026-12-04T01:00:00+05:00'))).toBe('2026-12-03')
   })
 })

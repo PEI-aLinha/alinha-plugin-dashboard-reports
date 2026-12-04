@@ -51,9 +51,18 @@ const PROVIDERS: Record<string, string> = {
 /** Never the provider's id on screen: an unknown one is "Outra integração". */
 export const providerLabel = (id: string) => PROVIDERS[id] ?? 'Outra integração'
 
+/**
+ * `0.666…` → `67`. Never 100 while something is still missing: `0.996` is `99`, so a full bar always means every
+ * measure is met.
+ */
+export function coveragePercent(coverage: number): number {
+  const percent = Math.round(coverage * 100)
+  return percent === 100 && coverage < 1 ? 99 : percent
+}
+
 /** `0.666…` → `67%`; unknown → "—". */
 export function coverageText(coverage: number | null | undefined): string {
-  return coverage === null || coverage === undefined ? UNKNOWN : `${Math.round(coverage * 100)}%`
+  return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage)}%`
 }
 
 export interface Deadlines {
@@ -80,8 +89,10 @@ export function deadlines(actions: readonly RoadmapAction[], today: string, coun
 /** What the client reads as the risk's name: the plain sentence when the consultant wrote one. */
 export const riskTitle = (risk: Pick<Risk, 'threat' | 'plainLanguage'>): string => risk.plainLanguage?.trim() || risk.threat
 
-/** Today as `yyyy-MM-dd` in the person's time zone, to compare with `dueOn`. */
+/** The platform's time zone: deadlines are Portuguese dates, whatever the browser's clock says. */
+const TIME_ZONE = 'Europe/Lisbon'
+
+/** Today as `yyyy-MM-dd` in Lisbon, to compare with `dueOn`. */
 export function todayIso(now: Date = new Date()): string {
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }

@@ -4,6 +4,7 @@ import { CalendarClock, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-rea
 import { formatDate } from '@alinha/plugin-sdk'
 import { Badge, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
 import {
+  coveragePercent,
   coverageText,
   deadlines,
   frameworkLabel,
@@ -113,8 +114,8 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
             </div>
             {coverage !== null && (
               <div role="progressbar" aria-label={`Cobertura de ${frameworkLabel(f.framework)}`} aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={Math.round(coverage * 100)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
-                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.round(coverage * 100)}%` }} />
+                aria-valuenow={coveragePercent(coverage)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
               </div>
             )}
             <p className="text-sm text-ink-soft">
