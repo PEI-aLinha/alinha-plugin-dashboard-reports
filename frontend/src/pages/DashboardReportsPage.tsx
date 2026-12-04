@@ -158,7 +158,7 @@ function HomeBody({ header, step, fallback, validated }: {
   header: ReactNode
   step: (state: HomeState) => Step
   fallback: Step
-  /** What to show under the step once the consultant validated the assessment (the client's dashboard, #4). */
+  /** What to show under the step once some assessment is validated (the compliance dashboard, #4). */
   validated?: ReactNode
 }) {
   const data = useHomeData()
@@ -171,7 +171,7 @@ function HomeBody({ header, step, fallback, validated }: {
         <StepCard step={data.state ? step(data.state) : fallback} />
         <Nis2Card scope={data.scope} />
       </div>
-      {data.state?.kind === 'validated' && validated}
+      {data.validated && validated}
     </>
   )
 }

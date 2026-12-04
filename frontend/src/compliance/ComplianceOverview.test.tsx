@@ -10,9 +10,10 @@ afterEach(cleanup)
 
 const ACME = { id: 't-acme', slug: 'acme', name: 'Acme, Lda.' }
 const SCOPE = { answers: {}, result: null, qualification: null, nis2: { classification: 'important', official: false, suggested: 'important' }, entityTypes: [] }
-const assessment = (status: string) => ({
-  id: 'a1', framework: 'nis2-qnrcs', catalogueVersion: 1, status,
-  progress: { answered: 10, total: 10 }, createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z',
+/** The n-th assessment is updated a day after the one before it, so the last one listed is the latest. */
+const assessment = (status: string, n = 0, framework = 'nis2-qnrcs') => ({
+  id: `a${n + 1}`, framework, catalogueVersion: 1, status,
+  progress: { answered: 10, total: 10 }, createdAt: '2026-11-20T10:00:00Z', updatedAt: `2026-11-${25 + n}T10:00:00Z`,
 })
 
 const DASHBOARD: ClientDashboard = {
@@ -45,10 +46,15 @@ const RISKS = {
 
 type Answers = Partial<Record<string, () => unknown>>
 
-function renderHome(status: string, answers: Answers = {}, can: PluginHost['can'] = () => true) {
+function renderHome(
+  status: string | { items: ReturnType<typeof assessment>[] },
+  answers: Answers = {},
+  can: PluginHost['can'] = () => true,
+) {
+  const items = typeof status === 'string' ? [assessment(status)] : status.items
   const routes: Answers = {
     '/organization/scope': () => SCOPE,
-    '/assessment/assessments': () => ({ items: [assessment(status)], page: 0, pageSize: 20, total: 1 }),
+    '/assessment/assessments': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
     [ROADMAP_PATH]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,
@@ -176,6 +182,13 @@ describe('the compliance dashboard on the client home (#4)', () => {
     const deadlines = await card('Próximos prazos')
     expect(await within(deadlines).findByText('4 ações com o prazo ultrapassado')).toBeTruthy()
     expect(within(deadlines).getByRole('list', { name: 'Próximos prazos' }).textContent).toContain('Rever as permissões de acesso')
+  })
+
+  it('a newer draft (a reassessment or another framework) keeps the validated dashboard', async () => {
+    renderHome({ items: [assessment('validated', 0), assessment('draft', 1, 'soc-cmm')] })
+
+    expect(await screen.findByText('Continuar avaliação')).toBeTruthy()
+    expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
 
   it('a new organization: no validated evaluation, no evidence, no consultant yet', async () => {
