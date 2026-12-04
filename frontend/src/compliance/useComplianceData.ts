@@ -3,8 +3,11 @@ import { ROADMAP_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard, type 
 
 const KEY = ['dashboard-reports', 'compliance'] as const
 
-/** A 404 (no roadmap yet) or 409 (register closed until validation) means "nothing to show", not a failure. */
-const notThereYet = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 409)
+/**
+ * "Nothing to show", not a failure: 403 (the role cannot read it, even if the session said otherwise), 404 (no
+ * roadmap yet) or 409 (register closed until validation).
+ */
+const notThereYet = (error: unknown) => error instanceof ApiError && [403, 404, 409].includes(error.status)
 
 /**
  * The dashboard's three sources (dashboard-reports#4), each with its own permission, so one that fails or is not

@@ -156,6 +156,17 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
   })
 
+  it('a roadmap or register the role cannot read (403) is not there, not a failure', async () => {
+    renderHome('validated', {
+      [ROADMAP_PATH]: () => { throw new ApiError(403, ROADMAP_PATH) },
+      [TOP_RISKS_PATH]: () => { throw new ApiError(403, TOP_RISKS_PATH) },
+    })
+
+    expect(await within(await card('Próximos prazos')).findByText('O plano de ação ainda não está disponível.')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem quando a consultora validar a avaliação.')).toBeTruthy()
+    expect(screen.queryByText('Não foi possível carregar estes dados.')).toBeNull()
+  })
+
   it('more overdue actions than slots never hide the next deadline', async () => {
     const missed = [1, 2, 3, 4].map((i) => ({ id: `m${i}`, title: `Ação atrasada ${i}`, dueOn: `2020-01-0${i}`, rank: i }))
     renderHome('validated', {
