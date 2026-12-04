@@ -5,8 +5,8 @@ import { formatDate } from '@alinha/plugin-sdk'
 import { Badge, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
 import {
   coverageText,
+  deadlines,
   frameworkLabel,
-  nextDeadlines,
   providerLabel,
   riskTitle,
   todayIso,
@@ -129,20 +129,31 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
 }
 
 function Deadlines({ actions }: { actions: RoadmapAction[] }) {
-  const next = nextDeadlines(actions, todayIso())
-  if (next.length === 0) return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
+  const { overdue, upcoming } = deadlines(actions, todayIso())
+  if (overdue.length === 0 && upcoming.length === 0) {
+    return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
+  }
   return (
-    <ul className="flex flex-col gap-2.5" aria-label="Próximos prazos">
-      {next.map(({ action, overdue }) => (
-        <li key={action.id} className="flex items-start justify-between gap-3">
-          <span className="min-w-0 text-sm">{action.title}</span>
-          <span className="flex shrink-0 flex-col items-end gap-1">
-            <span className="text-sm font-bold">{formatDate(action.dueOn)}</span>
-            {overdue && <Badge tone="dark">Em atraso</Badge>}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-3">
+      {overdue.length > 0 && (
+        <p className="flex items-center gap-2 text-sm">
+          <Badge tone="dark">Em atraso</Badge>
+          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
+        </p>
+      )}
+      {upcoming.length > 0
+        ? (
+          <ul className="flex flex-col gap-2.5" aria-label="Próximos prazos">
+            {upcoming.map((action) => (
+              <li key={action.id} className="flex items-start justify-between gap-3">
+                <span className="min-w-0 text-sm">{action.title}</span>
+                <span className="shrink-0 text-sm font-bold">{formatDate(action.dueOn)}</span>
+              </li>
+            ))}
+          </ul>
+        )
+        : <p className="text-sm text-ink-soft">Não há outros prazos marcados.</p>}
+    </div>
   )
 }
 

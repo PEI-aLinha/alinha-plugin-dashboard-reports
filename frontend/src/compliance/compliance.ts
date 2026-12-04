@@ -56,18 +56,25 @@ export function coverageText(coverage: number | null | undefined): string {
   return coverage === null || coverage === undefined ? UNKNOWN : `${Math.round(coverage * 100)}%`
 }
 
+export interface Deadlines {
+  /** Every action whose deadline has passed, oldest first: they never take the place of the upcoming ones. */
+  overdue: RoadmapAction[]
+  /** The next [count] actions due from [today] on, soonest first (equal dates in roadmap order). */
+  upcoming: RoadmapAction[]
+}
 
 /**
- * The next [count] actions with a deadline from [today] on, soonest first (equal dates in roadmap order). Overdue
- * ones come first, flagged: a missed deadline is the most urgent thing on the page.
+ * The roadmap's deadlines as of [today]: the overdue ones apart, so three missed deadlines never hide the one due
+ * tomorrow, and the next [count] upcoming ones. Actions without a deadline are left out.
  */
-export function nextDeadlines(actions: readonly RoadmapAction[], today: string, count = NEXT_DEADLINES):
-  { action: RoadmapAction; overdue: boolean }[] {
-  return actions
+export function deadlines(actions: readonly RoadmapAction[], today: string, count = NEXT_DEADLINES): Deadlines {
+  const dated = actions
     .filter((a): a is RoadmapAction & { dueOn: string } => a.dueOn !== null)
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.rank - b.rank)
-    .slice(0, count)
-    .map((action) => ({ action, overdue: action.dueOn < today }))
+  return {
+    overdue: dated.filter((a) => a.dueOn < today),
+    upcoming: dated.filter((a) => a.dueOn >= today).slice(0, count),
+  }
 }
 
 /** What the client reads as the risk's name: the plain sentence when the consultant wrote one. */

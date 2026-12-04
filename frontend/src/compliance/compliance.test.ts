@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { coverageText, frameworkLabel, nextDeadlines, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
+import { coverageText, deadlines, frameworkLabel, providerLabel, riskTitle, todayIso, type RoadmapAction } from './compliance'
 
 const action = (id: string, dueOn: string | null, rank: number): RoadmapAction => ({ id, title: `Ação ${id}`, dueOn, rank })
 
-describe('nextDeadlines', () => {
+describe('deadlines', () => {
   const actions = [
     action('later', '2026-12-20', 1),
     action('none', null, 2),
@@ -12,17 +12,29 @@ describe('nextDeadlines', () => {
     action('late', '2026-12-01', 5),
     action('far', '2027-02-01', 6),
   ]
+  const ids = (list: RoadmapAction[]) => list.map((a) => a.id)
 
-  it('soonest first, equal dates in roadmap order, without the actions that have no deadline', () => {
-    expect(nextDeadlines(actions, '2026-12-05').map((d) => d.action.id)).toEqual(['late', 'soon-a', 'soon-b'])
+  it('upcoming soonest first, equal dates in roadmap order, without the actions that have no deadline', () => {
+    expect(ids(deadlines(actions, '2026-12-05').upcoming)).toEqual(['soon-a', 'soon-b', 'later'])
   })
 
-  it('flags a deadline already past as overdue', () => {
-    expect(nextDeadlines(actions, '2026-12-05').map((d) => d.overdue)).toEqual([true, false, false])
+  it('keeps the overdue ones apart', () => {
+    expect(ids(deadlines(actions, '2026-12-05').overdue)).toEqual(['late'])
+  })
+
+  it('more overdue actions than slots never hide the next deadline', () => {
+    const missed = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'].map((d, i) => action(`missed-${i}`, d, i))
+    const result = deadlines([...missed, action('tomorrow', '2026-12-06', 9)], '2026-12-05')
+    expect(result.overdue).toHaveLength(4)
+    expect(ids(result.upcoming)).toEqual(['tomorrow'])
+  })
+
+  it('a deadline today is upcoming, not overdue', () => {
+    expect(ids(deadlines([action('today', '2026-12-05', 1)], '2026-12-05').upcoming)).toEqual(['today'])
   })
 
   it('is empty when nothing has a deadline', () => {
-    expect(nextDeadlines([action('none', null, 1)], '2026-12-05')).toEqual([])
+    expect(deadlines([action('none', null, 1)], '2026-12-05')).toEqual({ overdue: [], upcoming: [] })
   })
 })
 

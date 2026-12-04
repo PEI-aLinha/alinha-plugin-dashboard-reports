@@ -87,13 +87,9 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(within(coverage).getByRole('link', { name: 'Ver resultados' }).getAttribute('href')).toBe('/org/acme/assessment/results')
 
     const deadlines = await card('Próximos prazos')
+    expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos')).toBeTruthy()
     const due = await within(deadlines).findAllByRole('listitem')
-    expect(due.map((li) => li.textContent)).toEqual([
-      expect.stringContaining('Ativar o segundo fator'),
-      expect.stringContaining('Isolar as cópias'),
-    ])
-    expect(within(due[0]).getByText('Em atraso')).toBeTruthy()
-    expect(within(due[1]).queryByText('Em atraso')).toBeNull()
+    expect(due.map((li) => li.textContent)).toEqual([expect.stringContaining('Isolar as cópias')])
 
     const risks = await card('Riscos principais')
     expect(await within(risks).findByText('Um vírus pode parar a produção durante dias.')).toBeTruthy()
@@ -158,6 +154,17 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(coverage).findByText('Não foi possível carregar estes dados.')).toBeTruthy()
     expect(within(coverage).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
+  })
+
+  it('more overdue actions than slots never hide the next deadline', async () => {
+    const missed = [1, 2, 3, 4].map((i) => ({ id: `m${i}`, title: `Ação atrasada ${i}`, dueOn: `2020-01-0${i}`, rank: i }))
+    renderHome('validated', {
+      [ROADMAP_PATH]: () => ({ actions: [...missed, { id: 'n1', title: 'Rever as permissões de acesso', dueOn: '2099-01-01', rank: 9 }] }),
+    })
+
+    const deadlines = await card('Próximos prazos')
+    expect(await within(deadlines).findByText('4 ações com o prazo ultrapassado')).toBeTruthy()
+    expect(within(deadlines).getByRole('list', { name: 'Próximos prazos' }).textContent).toContain('Rever as permissões de acesso')
   })
 
   it('a new organization: no validated evaluation, no evidence, no consultant yet', async () => {
