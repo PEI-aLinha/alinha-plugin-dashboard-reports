@@ -146,13 +146,22 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(within(await card('Contacto para urgências')).queryByRole('link')).toBeNull()
   })
 
+  it('when the identity provider did not answer, the contact is unavailable and no one is named', async () => {
+    renderHome('validated', { [SUMMARY_PATH]: () => ({ ...DASHBOARD, consultant: { name: null, email: null } }) })
+
+    const contact = await card('Contacto para urgências')
+    expect(await within(contact).findByText('Não foi possível obter o contacto neste momento. Tente de novo mais tarde.')).toBeTruthy()
+    expect(within(contact).queryByText('Nome por indicar')).toBeNull()
+    expect(within(contact).queryByRole('link')).toBeNull()
+  })
+
   it('no roadmap yet and a closed register say so, without failing the other cards', async () => {
     renderHome('validated', {
       [ROADMAP_PATH]: () => { throw new ApiError(404, ROADMAP_PATH, undefined, { code: 'ROADMAP_NOT_FOUND' }) },
       [TOP_RISKS_PATH]: () => { throw new ApiError(409, TOP_RISKS_PATH, undefined, { code: 'ROADMAP_NOT_VALIDATED' }) },
     })
 
-    expect(await within(await card('Próximos prazos')).findByText('O plano de ação ainda não está disponível.')).toBeTruthy()
+    expect(await within(await card('Próximos prazos')).findByText('Os prazos do plano de ação ainda não aparecem aqui.')).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
@@ -174,7 +183,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
       [TOP_RISKS_PATH]: () => { throw new ApiError(403, TOP_RISKS_PATH) },
     })
 
-    expect(await within(await card('Próximos prazos')).findByText('O plano de ação ainda não está disponível.')).toBeTruthy()
+    expect(await within(await card('Próximos prazos')).findByText('Os prazos do plano de ação ainda não aparecem aqui.')).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
     expect(screen.queryByText('Não foi possível carregar estes dados.')).toBeNull()
   })
@@ -218,6 +227,6 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     expect(await within(await card('Cobertura por regulamento')).findByText('Aparece depois de a primeira avaliação ser validada.')).toBeTruthy()
     expect(within(await card('Evidências técnicas')).getByRole('link', { name: 'Ver integrações' })).toBeTruthy()
-    expect(within(await card('Contacto para urgências')).getByText('Ainda não há ninguém atribuído para acompanhar a sua organização.')).toBeTruthy()
+    expect(within(await card('Contacto para urgências')).getByText('Ainda não há um contacto disponível para a sua organização.')).toBeTruthy()
   })
 })

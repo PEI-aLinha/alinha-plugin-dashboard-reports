@@ -40,7 +40,7 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: 'client
           {(d) => <Coverage dashboard={d} />}
         </Widget>
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
-          missing="O plano de ação ainda não está disponível.">
+          missing="Os prazos do plano de ação ainda não aparecem aqui.">
           {(r) => <Deadlines actions={r.actions} />}
         </Widget>
         <Widget icon={<ShieldAlert className="size-4" aria-hidden />} title="Riscos principais" state={risks}
@@ -115,12 +115,12 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
           <li key={f.framework} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold">{frameworkLabel(f.framework)}</span>
-              <span className="text-lg font-extrabold">{coverageText(coverage)}</span>
+              <span className="text-lg font-extrabold">{coverageText(coverage, f.openGaps)}</span>
             </div>
             {coverage !== null && (
               <div role="progressbar" aria-label={`Cobertura de ${frameworkLabel(f.framework)}`} aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={coveragePercent(coverage)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
-                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
+                aria-valuenow={coveragePercent(coverage, f.openGaps)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage, f.openGaps)}%` }} />
               </div>
             )}
             <p className="text-sm text-ink-soft">
@@ -205,7 +205,11 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
 
 function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
   const consultant = dashboard.consultant
-  if (!consultant) return <p className="text-sm text-ink-soft">Ainda não há ninguém atribuído para acompanhar a sua organização.</p>
+  if (!consultant) return <p className="text-sm text-ink-soft">Ainda não há um contacto disponível para a sua organização.</p>
+  // Both null: the identity provider did not answer, so who is assigned now is unknown. Never name anyone.
+  if (consultant.name === null && consultant.email === null) {
+    return <p className="text-sm text-ink-soft">Não foi possível obter o contacto neste momento. Tente de novo mais tarde.</p>
+  }
   const email = consultant.email
   return (
     <div className="flex flex-col gap-1.5 text-sm">
@@ -213,7 +217,7 @@ function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
       <p className="text-[0.9375rem] font-bold">{consultant.name ?? 'Nome por indicar'}</p>
       {email
         ? <a href={`mailto:${email}`} className={linkClass}>{email}</a>
-        : <p className="text-ink-soft">Email: {UNKNOWN}</p>}
+        : <p className="text-ink-soft">E-mail: {UNKNOWN}</p>}
     </div>
   )
 }
