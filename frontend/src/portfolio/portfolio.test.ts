@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PortfolioClientSummaryDto } from '@alinha/api-client'
-import { attentionReasons, clientStatus, portfolioRows } from './portfolio'
+import { attentionReasons, clientStatus, isKnown, portfolioRows } from './portfolio'
 
 const org = (id: string, name: string) => ({ id, slug: id, name })
 
@@ -19,6 +19,25 @@ describe('clientStatus', () => {
     expect(clientStatus(null)).toBe('not-assessed')
     expect(clientStatus(summary('a', { coverage: null, lastAssessedAt: null }))).toBe('not-assessed')
     expect(clientStatus(summary('a'))).toBe('up-to-date')
+  })
+})
+
+describe('figures the server cannot know yet', () => {
+  it('are known unless the server names them as unavailable', () => {
+    expect(isKnown(summary('a'), 'overdueActions')).toBe(true)
+    expect(isKnown(summary('a', { unavailable: ['overdueActions'] }), 'overdueActions')).toBe(false)
+    expect(isKnown(summary('a', { unavailable: ['overdueActions'] }), 'openGaps')).toBe(true)
+  })
+
+  it('never make a client need attention, nor appear among the reasons', () => {
+    const unknownOverdue = summary('a', { overdueActions: 3, unavailable: ['overdueActions'] })
+    expect(clientStatus(unknownOverdue)).toBe('up-to-date')
+    expect(attentionReasons(unknownOverdue)).toBeNull()
+    expect(attentionReasons(summary('a', { pendingValidations: 1, unavailable: ['overdueActions'] }))).toBe('1 validação pendente')
+  })
+
+  it('an evaluated client whose coverage is not known is assessed, not "Sem avaliação"', () => {
+    expect(clientStatus(summary('a', { coverage: null, unavailable: ['coverage'] }))).toBe('up-to-date')
   })
 })
 

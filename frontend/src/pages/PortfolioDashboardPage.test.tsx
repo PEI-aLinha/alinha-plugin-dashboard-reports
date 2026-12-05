@@ -96,6 +96,45 @@ describe('PortfolioDashboardPage', () => {
     const table = screen.getByRole('table')
     expect(within(table).getAllByRole('link').map((a) => a.textContent)).toEqual(['Acme, Lda.', 'Beta, S.A.', 'Gama, Lda.'])
     expect(within(table).getAllByText('Sem avaliação')).toHaveLength(3)
+    // Not known, so not "0": the cards say so (dashboard-reports#23).
+    const card = (label: string) => screen.getByRole('group', { name: label })
+    expect(within(card('Precisam de atenção')).getByText('—')).toBeTruthy()
+    expect(within(card('Validações pendentes')).getByText('—')).toBeTruthy()
+    expect(within(card('Clientes')).getByText('3')).toBeTruthy()
+  })
+
+  it('shows "—" for a figure the server cannot know yet, never 0', async () => {
+    renderPage(async () => ({
+      items: [summary(ACME.id, { coverage: null, openGaps: 0, unavailable: ['coverage', 'openGaps', 'overdueActions'] })],
+    }))
+    const table = await screen.findByRole('table')
+    const acme = within(table).getByRole('link', { name: 'Acme, Lda.' }).closest('tr') as HTMLElement
+    expect(within(acme).queryByText('0')).toBeNull()
+    expect(within(acme).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('counts only the figures the server knows in the cards', async () => {
+    renderPage(async () => ({
+      items: [
+        summary(ACME.id, { pendingValidations: 1, unavailable: ['overdueActions'] }),
+        summary(BETA.id, { pendingValidations: 0, unavailable: ['pendingValidations', 'overdueActions'] }),
+      ],
+    }))
+    await screen.findByRole('table')
+    const card = (label: string) => screen.getByRole('group', { name: label })
+    expect(within(card('Validações pendentes')).getByText('1')).toBeTruthy()
+    expect(within(card('Precisam de atenção')).getByText('1')).toBeTruthy()
+  })
+
+  it('never says there is nothing pending, or counts attention, when no workflow count is known', async () => {
+    renderPage(async () => ({ items: [summary(ACME.id, { unavailable: ['pendingValidations', 'overdueActions'] })] }))
+    const table = await screen.findByRole('table')
+    const acme = within(table).getByRole('link', { name: 'Acme, Lda.' }).closest('tr') as HTMLElement
+    expect(within(acme).getByText('Avaliado')).toBeTruthy()
+    expect(within(acme).queryByText('Sem pendentes')).toBeNull()
+    const card = (label: string) => screen.getByRole('group', { name: label })
+    expect(within(card('Precisam de atenção')).getByText('—')).toBeTruthy()
+    expect(within(card('Validações pendentes')).getByText('—')).toBeTruthy()
   })
 
   it('shows each client as a card on small screens too', async () => {

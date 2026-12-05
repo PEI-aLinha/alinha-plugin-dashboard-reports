@@ -140,6 +140,8 @@ const RECORDED_ACTIONS = [
   // core
   'tenant.provisioned', 'tenant.consultant_assigned', 'tenant.invitation-created', 'tenant.invitation-revoked',
   'tenant.invitation-accepted', 'tenant.member-removed', 'tenant_secret.put', 'tenant_secret.delete',
+  // core, once alinha#269 and #201/#277 merge
+  'tenant.invitation-refused', 'ai.draft.created', 'ai.assistant-answered',
   'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead',
   // organization
   'organization.registered', 'organization.updated', 'organization.scope-answered',
@@ -167,7 +169,7 @@ const RECORDED_ACTIONS = [
 const RECORDED_ENTITIES = [
   'tenant', 'invitation', 'member', 'provider_credential', 'job', 'organization', 'applicability',
   'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
-  'code_repository_connection', 'code_repository_assignment', 'external_surface',
+  'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant',
 ]
 
 describe('every recorded action and entity has a label (#24)', () => {

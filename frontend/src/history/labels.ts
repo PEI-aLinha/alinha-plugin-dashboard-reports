@@ -13,6 +13,8 @@ const ACTIONS: Record<string, string> = {
   'tenant.invitation-created': 'Convidou uma pessoa para a equipa',
   'tenant.invitation-revoked': 'Cancelou um convite',
   'tenant.invitation-accepted': 'Aceitou o convite e entrou na equipa',
+  // alinha#269: the email already has an account in another organization, so the invitation was not sent.
+  'tenant.invitation-refused': 'Tentou convidar alguém que já pertence a outra organização',
   'tenant.member-removed': 'Retirou uma pessoa da equipa',
   'tenant_secret.put': 'Guardou as credenciais de um fornecedor',
   'tenant_secret.delete': 'Apagou as credenciais de um fornecedor',
@@ -68,6 +70,9 @@ const ACTIONS: Record<string, string> = {
   'external-surface.collection-scheduled': 'Agendou uma verificação do site e domínio',
   'external-surface.collection-failed': 'A verificação do site e domínio falhou',
   'external-surface.evidence-collected': 'Recolheu evidências do site e domínio',
+  // AI Gateway (alinha#201, #277): what the AI drafted and the assistant's answers, never their text.
+  'ai.draft.created': 'A IA preparou uma proposta para a consultora rever',
+  'ai.assistant-answered': 'Fez uma pergunta ao assistente',
 }
 
 /** Entity types, for the "Sobre" column and the filter. */
@@ -89,6 +94,7 @@ export const ENTITY_TYPES: Record<string, string> = {
   code_repository_assignment: 'Responsável pelo repositório de código',
   external_surface: 'Site e domínio',
   job: 'Tarefas automáticas',
+  assistant: 'Assistente',
 }
 
 /** Provider ids in `details.provider` (plugin ids, `secret/tenants/<tenant>/providers/<id>`). */

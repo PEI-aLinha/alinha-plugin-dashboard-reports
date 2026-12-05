@@ -6,11 +6,13 @@ import java.util.UUID
 
 /*
  * Where the traceability view (alinha#26) reads from. Each source answers for the CURRENT tenant only
- * (TenantContext), never for a tenant passed in. Until the real sources exist, the defaults below say "nothing yet",
- * and the page shows that the data is still to come:
- *   - control results: the core's EvaluationResults (PEI-aLinha/alinha#177), implemented by assessment (assessment#27)
- *   - roadmap actions: the assessment plugin's `api` (assessment#6)
- *   - evidence: this plugin's read model of EvidenceCollected (dashboard-reports#2)
+ * (TenantContext), never for a tenant passed in. A source with no real implementation says "nothing yet" (the
+ * defaults below), and the page shows that the data is still to come:
+ *   - control results: [EngineControlResults], over the core's EvaluationResults (alinha#177) that assessment
+ *     implements (assessment#27, #44)
+ *   - roadmap actions: still to come, from the assessment plugin's roadmap (assessment#6; the core's RoadmapActions
+ *     has ids only, no title, status or due date)
+ *   - evidence: this plugin's read model of EvidenceCollected (ComplianceSummaryQuery, dashboard-reports#2)
  * A real implementation is a bean of the same interface: TraceabilityService takes it when there is one.
  *
  * No tenant parameter, on purpose: like the core's EvaluationResults and ApplicabilityQuery, a source reads the tenant
