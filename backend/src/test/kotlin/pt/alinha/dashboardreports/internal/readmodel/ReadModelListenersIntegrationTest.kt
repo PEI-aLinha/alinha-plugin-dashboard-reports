@@ -36,7 +36,6 @@ class ReadModelListenersIntegrationTest {
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var query: ComplianceSummaryQuery
-    @Autowired private lateinit var evaluations: FakeEvaluationResults
     @Autowired private lateinit var assessments: AssessmentSummaryRepository
 
     private val tenant = TenantId(UUID.randomUUID())
@@ -86,82 +85,63 @@ class ReadModelListenersIntegrationTest {
         }
     }
 
+    private fun evaluated(assessment: UUID, at: Instant, coverage: Double?, openGaps: Int?, engine: String?) =
+        AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, at, coverage, openGaps, engine)
+
     @Test
-    fun `an evaluation takes its coverage and open gaps from the Compliance Engine's stored result`() {
-        // Arrange: the assessment plugin stored the evaluation before publishing the event, as it does.
-        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
+    fun `an evaluation copies the engine's coverage, open gaps and version from the event`() {
         val assessment = UUID.randomUUID()
 
-        // Act
-        publish(AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, AT))
+        publish(evaluated(assessment, AT, coverage = 0.6, openGaps = 3, engine = "controls-2026.12-v2"))
 
-        // Assert
         eventually {
             assertThat(summary().frameworks).singleElement().satisfies({
                 assertThat(it.assessmentId).isEqualTo(assessment)
                 assertThat(it.coverage).isEqualTo(0.6)
                 assertThat(it.openGaps).isEqualTo(3)
             })
+            assertThat(figuresOf(assessment)).containsExactly(Triple(0.6, 3, "controls-2026.12-v2"))
         }
     }
 
     @Test
-    fun `a stored evaluation of another catalogue version gives no figures, never the wrong ones`() {
-        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 2, coverage = 0.6, gaps = 3))
+    fun `an event published before it carried the figures leaves them unknown, never 0`() {
+        val assessment = UUID.randomUUID()
 
-        publish(AssessmentEvaluated(tenant, correlation, UUID.randomUUID(), "nis2-qnrcs", 1, AT))
+        publish(AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, AT))
 
-        eventually {
-            assertThat(summary().frameworks).singleElement().satisfies({
-                assertThat(it.coverage).isNull()
-                assertThat(it.openGaps).isNull()
-            })
-        }
+        eventually { assertThat(figuresOf(assessment)).containsExactly(Triple(null, null, null)) }
     }
 
     @Test
     fun `a coverage outside 0 to 1 is left out, and the evaluation is still projected`() {
-        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 60.0, gaps = 3))
+        val assessment = UUID.randomUUID()
 
-        publish(AssessmentEvaluated(tenant, correlation, UUID.randomUUID(), "nis2-qnrcs", 1, AT))
+        publish(evaluated(assessment, AT, coverage = 60.0, openGaps = 3, engine = "controls-test"))
 
-        eventually {
-            assertThat(summary().frameworks).singleElement().satisfies({
-                assertThat(it.coverage).isNull()
-                assertThat(it.openGaps).isEqualTo(3)
-            })
-        }
+        eventually { assertThat(figuresOf(assessment)).containsExactly(Triple(null, 3, "controls-test")) }
     }
 
     @Test
-    fun `an evaluation delivered after a later one takes no figures from the later result`() {
+    fun `an evaluation delivered after a later one keeps its own figures, and the summary keeps the later one`() {
         val later = UUID.randomUUID()
-        publish(AssessmentEvaluated(tenant, correlation, later, "nis2-qnrcs", 1, AT.plusSeconds(60)))
+        publish(evaluated(later, AT.plusSeconds(60), coverage = 0.8, openGaps = 1, engine = "controls-v2"))
         eventually { assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(later) }
-        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
         val older = UUID.randomUUID()
 
-        publish(AssessmentEvaluated(tenant, correlation, older, "nis2-qnrcs", 1, AT))
+        publish(evaluated(older, AT, coverage = 0.2, openGaps = 9, engine = "controls-v1"))
 
-        eventually { assertThat(figuresOf(older)).containsExactly(null to null) }
-    }
-
-    @Test
-    fun `a later evaluation a microsecond apart still supersedes, compared at the stored precision`() {
-        val later = UUID.randomUUID()
-        publish(AssessmentEvaluated(tenant, correlation, later, "nis2-qnrcs", 1, AT.plusNanos(1_000)))
-        eventually { assertThat(summary().frameworks.map { it.assessmentId }).containsExactly(later) }
-        evaluations.store(tenant, evaluation("nis2-qnrcs", catalogueVersion = 1, coverage = 0.6, gaps = 3))
-        val older = UUID.randomUUID()
-
-        // Stored as AT (truncated); compared raw, PostgreSQL would round it up to the later one's microsecond.
-        publish(AssessmentEvaluated(tenant, correlation, older, "nis2-qnrcs", 1, AT.plusNanos(600)))
-
-        eventually { assertThat(figuresOf(older)).containsExactly(null to null) }
+        eventually { assertThat(figuresOf(older)).containsExactly(Triple(0.2, 9, "controls-v1")) }
+        assertThat(summary().frameworks).singleElement().satisfies({
+            assertThat(it.assessmentId).isEqualTo(later)
+            assertThat(it.coverage).isEqualTo(0.8)
+        })
     }
 
     private fun figuresOf(assessment: UUID) = tenants.runAs(tenant) {
-        tx.execute { listOfNotNull(assessments.findOneByAssessmentId(assessment)).map { it.coverage to it.openGaps } }
+        tx.execute {
+            listOfNotNull(assessments.findOneByAssessmentId(assessment)).map { Triple(it.coverage, it.openGaps, it.engineVersion) }
+        }
     }
 
     @Test
