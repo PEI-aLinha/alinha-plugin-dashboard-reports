@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, startOfDay } from './filters'
-import { actionLabel, detailsText, entityLabel } from './labels'
+import { actionLabel, actorLabel, detailsText, entityLabel } from './labels'
 
 const me = { id: 'sub-marta', name: 'Marta Ferreira' }
 
@@ -90,6 +90,13 @@ describe('labels', () => {
     expect(actionLabel('not.recorded-yet')).toBe('Outra alteração')
     expect(entityLabel('organization')).toBe('Dados da organização')
     expect(entityLabel('not_recorded_yet')).toBe('Outro')
+  })
+
+  it('names the platform and the signed-in person; other people stay anonymous until #75', () => {
+    expect(actorLabel('system', me)).toBe('aLinha (automático)')
+    expect(actorLabel('sub-marta', me)).toBe('Marta Ferreira')
+    expect(actorLabel('sub-rui', me)).toBe('Outro utilizador')
+    expect(actorLabel('sub-rui', null)).toBe('Outro utilizador')
   })
 
   it('lists the changed fields in Portuguese, never the code of an unknown field', () => {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
-import { formatDateTime, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
+import { formatDateTime, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { Button, DataTable, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows, TextInput, type ColumnDef } from '@alinha/ui'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
-import { actionLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
+import { actionLabel, actorLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
 
 const ENTITY_OPTIONS = [
   { value: 'all', label: 'Tudo' },
@@ -49,10 +49,6 @@ export function HistoryPage() {
       withoutPage(previousQuery?.queryKey.at(-1)) === firstPage ? previous : undefined,
   })
 
-  const data = history.data
-  // The audit trail stores the account's `sub`, never a name: the core resolves the names of this page's actors (#75).
-  const { nameOf } = useUserNames(data?.items.map((e) => e.actor) ?? [])
-
   const change = (patch: Partial<HistoryFilters>) => {
     setFilters((f) => ({ ...f, ...patch }))
     setPage(0)
@@ -67,7 +63,7 @@ export function HistoryPage() {
       cell: ({ row }) => <time dateTime={row.original.occurredAt}>{formatDateTime(row.original.occurredAt)}</time>,
       meta: { width: 170 },
     },
-    { id: 'who', header: 'Quem', cell: ({ row }) => nameOf(row.original.actor), meta: { width: 190 } },
+    { id: 'who', header: 'Quem', cell: ({ row }) => actorLabel(row.original.actor, user), meta: { width: 190 } },
     {
       id: 'what',
       header: 'O quê',
@@ -76,6 +72,7 @@ export function HistoryPage() {
     { id: 'about', header: 'Sobre', cell: ({ row }) => entityLabel(row.original.entityType), meta: { width: 200 } },
   ]
 
+  const data = history.data
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   // When the history gets shorter while a later page is open, go to the last page that still exists. Only on a real
   // answer: placeholder data is the previous query's, and its total says nothing about the page being loaded.
@@ -130,7 +127,7 @@ export function HistoryPage() {
           columns={columns}
           getRowId={(e) => e.id}
           caption="Histórico de alterações, das mais recentes para as mais antigas"
-          renderCard={(e) => <HistoryCard event={e} who={nameOf(e.actor)} />}
+          renderCard={(e) => <HistoryCard event={e} who={actorLabel(e.actor, user)} />}
           empty={
             <EmptyState className="border-0" icon={<History className="size-5" aria-hidden />} title={filtered ? 'Nenhuma alteração com estes filtros' : 'Ainda não há alterações registadas'}>
               {filtered ? (

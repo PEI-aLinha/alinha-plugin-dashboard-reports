@@ -31,17 +31,8 @@ function pageOf(items: AuditEventDto[], total = items.length, page = 0): AuditEv
   return { items, page, pageSize: 20, total }
 }
 
-/** The people the core knows by `sub` (POST /users/names); everyone else is not in the answer. */
-const PEOPLE: Record<string, { name: string }> = { 'sub-marta': { name: 'Marta Ferreira' }, 'sub-rui': { name: 'Rui Santos' } }
-
 function renderPage(api: (path: string) => Promise<unknown>, user: PluginHost['user'] = ME) {
-  const spy = vi.fn(async (path: string, init?: { body?: string }) => {
-    if (path === '/users/names') {
-      const subjects = (JSON.parse(init?.body ?? '{}').subjects ?? []) as string[]
-      return { names: Object.fromEntries(subjects.filter((s) => PEOPLE[s]).map((s) => [s, PEOPLE[s]])) }
-    }
-    return api(path)
-  })
+  const spy = vi.fn(api)
   const host: PluginHost = {
     tenantId: 't1',
     organization: { id: 't1', slug: 'acme', name: 'Componentes Águeda, Lda.' },
@@ -88,17 +79,9 @@ describe('HistoryPage', () => {
 
     expect(await screen.findAllByText('Alterou os dados da organização')).not.toHaveLength(0)
     expect(screen.getAllByText('Mudou: nome e morada.')).not.toHaveLength(0)
-    expect(await screen.findAllByText('Marta Ferreira')).not.toHaveLength(0)
-    expect(await screen.findAllByText('Rui Santos')).not.toHaveLength(0)
+    expect(screen.getAllByText('Marta Ferreira')).not.toHaveLength(0)
+    expect(screen.getAllByText('Outro utilizador')).not.toHaveLength(0)
     expect(screen.getByRole('heading', { level: 1, name: 'Histórico de alterações' })).toBeTruthy()
-  })
-
-  it('names the platform, and shows an unknown account as «Utilizador», never its id', async () => {
-    renderPage(async () => pageOf([event({ id: 'e1', actor: 'system' }), event({ id: 'e2', actor: 'sub-gone' })]))
-
-    expect(await screen.findAllByText('Sistema')).not.toHaveLength(0)
-    expect(await screen.findAllByText('Utilizador')).not.toHaveLength(0)
-    expect(screen.queryByText('sub-gone')).toBeNull()
   })
 
   it('says when there is nothing recorded yet', async () => {
