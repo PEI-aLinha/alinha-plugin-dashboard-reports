@@ -2,6 +2,7 @@ package pt.alinha.dashboardreports.internal.dashboard
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
 import pt.alinha.core.tenant.ConsultantContacts
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentSummaryRepository
@@ -93,8 +94,12 @@ class ClientDashboardQuery(
         return ClientDashboardConsultant(name = nameOf(sub), email = emails[sub])
     }
 
+    /**
+     * The consultant's name; null when the directory answers "Utilizador removido" (the account went away between the
+     * two reads), so that placeholder is never shown as the client's urgent contact.
+     */
     private fun nameOf(sub: String): String? = try {
-        directory.names(listOf(sub))[sub]?.name
+        directory.names(listOf(sub))[sub]?.takeIf { it.kind != DisplayNameKind.REMOVED }?.name
     } catch (e: RuntimeException) {
         log.warn("Consultant name unavailable for the dashboard: {}", e.javaClass.simpleName)
         null

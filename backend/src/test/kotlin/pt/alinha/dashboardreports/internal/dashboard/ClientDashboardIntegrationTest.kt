@@ -174,6 +174,17 @@ class ClientDashboardIntegrationTest {
     }
 
     @Test
+    fun `a consultant the directory answers as removed has no name, never the placeholder`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+
+        asResponsible().andExpect {
+            jsonPath("$.consultant.name") { value(null as Any?) }
+            jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+        }
+    }
+
+    @Test
     fun `nobody listed by the core is no consultant, never the one in ConsultantAssigned`() {
         // Removed from the organization, disabled, or an account without an e-mail: ConsultantContacts lists nobody.
         deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
