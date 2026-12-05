@@ -51,6 +51,13 @@ describe('labels', () => {
     expect(coverageText(1)).toBe('100%')
   })
 
+  it('never shows 100% next to open gaps, even when the engine reports full coverage', () => {
+    expect(coveragePercent(1, 2)).toBe(99)
+    expect(coverageText(1, 2)).toBe('99%')
+    expect(coverageText(1, 0)).toBe('100%')
+    expect(coverageText(1, null)).toBe('100%')
+  })
+
   it('never shows a provider by its id', () => {
     expect(providerLabel('code-repository')).toBe('Repositório de código')
     expect(providerLabel('acme-siem')).toBe('Outra integração')

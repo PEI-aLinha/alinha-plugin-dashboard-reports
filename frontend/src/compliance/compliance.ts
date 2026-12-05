@@ -52,17 +52,18 @@ const PROVIDERS: Record<string, string> = {
 export const providerLabel = (id: string) => PROVIDERS[id] ?? 'Outra integração'
 
 /**
- * `0.666…` → `67`. Never 100 while something is still missing: `0.996` is `99`, so a full bar always means every
- * measure is met.
+ * `0.666…` → `67`. Never 100 while something is still missing: `0.996` is `99`, and so is a coverage of 1 next to
+ * [openGaps] above 0, whatever the engine counts. A full bar always means every measure is met.
  */
-export function coveragePercent(coverage: number): number {
+export function coveragePercent(coverage: number, openGaps?: number | null): number {
   const percent = Math.round(coverage * 100)
-  return percent === 100 && coverage < 1 ? 99 : percent
+  const missing = coverage < 1 || (openGaps ?? 0) > 0
+  return percent === 100 && missing ? 99 : percent
 }
 
 /** `0.666…` → `67%`; unknown → "—". */
-export function coverageText(coverage: number | null | undefined): string {
-  return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage)}%`
+export function coverageText(coverage: number | null | undefined, openGaps?: number | null): string {
+  return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage, openGaps)}%`
 }
 
 export interface Deadlines {
