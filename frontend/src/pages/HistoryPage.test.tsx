@@ -110,7 +110,7 @@ describe('HistoryPage', () => {
     const spy = renderPage(async () => pageOf([]))
     await screen.findByText('Ainda não há alterações registadas')
 
-    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '01/11/2026' } })
 
     await waitFor(() => expect(lastQuery(spy).get('from')).toBe('2026-11-01T00:00:00.000Z'))
     fireEvent.click(await screen.findByRole('button', { name: 'Limpar os filtros' }))
@@ -120,11 +120,11 @@ describe('HistoryPage', () => {
   it('does not ask the server when "until" is before "from", and says why', async () => {
     const spy = renderPage(async () => pageOf([]))
     await screen.findByText('Ainda não há alterações registadas')
-    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '2026-11-10' } })
+    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '10/11/2026' } })
     await waitFor(() => expect(lastQuery(spy).has('from')).toBe(true))
     const calls = spy.mock.calls.length
 
-    fireEvent.change(screen.getByLabelText(/Até/), { target: { value: '2026-11-09' } })
+    fireEvent.change(screen.getByLabelText(/Até/), { target: { value: '09/11/2026' } })
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByText('Esta data é anterior à data "Desde".')).toBeTruthy()
