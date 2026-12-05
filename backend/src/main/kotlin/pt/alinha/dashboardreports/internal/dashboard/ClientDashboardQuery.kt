@@ -71,23 +71,25 @@ class ClientDashboardQuery(
     )
 
     /**
-     * The consultant currently assigned ([ConsultantContacts]: whoever holds the organization now), preferring the
-     * one [lastAssigned] by `ConsultantAssigned` when several do. [ConsultantContacts] leaves out an account with no
-     * e-mail, so with none listed the latest assignment is shown, with no e-mail. When the identity provider fails,
-     * an organization that had a consultant assigned still shows one, with no details.
+     * The consultant currently assigned ([ConsultantContacts]: whoever holds the organization now). With several, the
+     * one in the organization's `ConsultantAssigned` ([firstAssigned]) if still among them, otherwise the lowest
+     * `sub`: `ConsultantAssigned` is only ever the first assignment, so it is never read as the current one. Null when
+     * [ConsultantContacts] lists nobody, whether nobody holds the organization or the account was disabled or has no
+     * e-mail: a former consultant is never shown as the client's urgent contact.
+     *
+     * When the identity provider fails, who is assigned now is unknown. An organization that once had a consultant
+     * ([firstAssigned]) gets the object with no details, which the page words as "contact unavailable", never as a
+     * named person; one that never had one gets null.
      */
-    private fun consultant(lastAssigned: String?): ClientDashboardConsultant? {
+    private fun consultant(firstAssigned: String?): ClientDashboardConsultant? {
         val emails = try {
             contacts.consultantEmails()
         } catch (e: RuntimeException) {
             log.warn("Consultant contacts unavailable for the dashboard: {}", e.javaClass.simpleName)
-            return lastAssigned?.let { ClientDashboardConsultant(name = null, email = null) }
+            return firstAssigned?.let { ClientDashboardConsultant(name = null, email = null) }
         }
-        val sub = when {
-            lastAssigned != null && lastAssigned in emails -> lastAssigned
-            emails.isNotEmpty() -> emails.keys.min()
-            else -> lastAssigned
-        } ?: return null
+        if (emails.isEmpty()) return null
+        val sub = firstAssigned?.takeIf { it in emails } ?: emails.keys.min()
         return ClientDashboardConsultant(name = nameOf(sub), email = emails[sub])
     }
 

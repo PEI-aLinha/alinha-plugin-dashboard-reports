@@ -158,8 +158,8 @@ class ClientDashboardIntegrationTest {
     }
 
     @Test
-    fun `a reassignment shows at once, and with several the last assigned is preferred`() {
-        // The read model still holds the last ConsultantAssigned (sub-ana); the IdP says who holds the client now.
+    fun `a reassignment shows at once, and with several the one in ConsultantAssigned, else the lowest sub`() {
+        // The read model holds the organization's ConsultantAssigned (sub-ana); the IdP says who holds the client now.
         deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
         identity.names += mapOf("sub-ana" to "Ana Sousa", "sub-rui" to "Rui Costa", "sub-zé" to "Zé Lima")
 
@@ -168,16 +168,20 @@ class ClientDashboardIntegrationTest {
 
         identity.emails[client.value] = mapOf("sub-zé" to "ze@consultora.pt", "sub-ana" to "ana@consultora.pt")
         asResponsible().andExpect { jsonPath("$.consultant.email") { value("ana@consultora.pt") } }
+
+        identity.emails[client.value] = mapOf("sub-zé" to "ze@consultora.pt", "sub-rui" to "rui@consultora.pt")
+        asResponsible().andExpect { jsonPath("$.consultant.name") { value("Rui Costa") } }
     }
 
     @Test
-    fun `an account without an e-mail falls back to the last assignment, with no e-mail`() {
+    fun `nobody listed by the core is no consultant, never the one in ConsultantAssigned`() {
+        // Removed from the organization, disabled, or an account without an e-mail: ConsultantContacts lists nobody.
         deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
         identity.names["sub-ana"] = "Ana Sousa"
 
         asResponsible().andExpect {
-            jsonPath("$.consultant.name") { value("Ana Sousa") }
-            jsonPath("$.consultant.email") { value(null as Any?) }
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
         }
     }
 
@@ -201,6 +205,15 @@ class ClientDashboardIntegrationTest {
             status { isOk() }
             jsonPath("$.consultant.name") { value(null as Any?) }
             jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+        }
+    }
+
+    @Test
+    fun `when the identity provider fails, an organization that never had a consultant still has none`() {
+        identity.contactsDown = true
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
         }
     }
 
