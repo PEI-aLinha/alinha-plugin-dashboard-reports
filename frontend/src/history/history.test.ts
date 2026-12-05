@@ -92,11 +92,13 @@ describe('labels', () => {
     expect(entityLabel('not_recorded_yet')).toBe('Outro')
   })
 
-  it('names the platform and the signed-in person; other people stay anonymous until #75', () => {
-    expect(actorLabel('system', me)).toBe('aLinha (automático)')
-    expect(actorLabel('sub-marta', me)).toBe('Marta Ferreira')
-    expect(actorLabel('sub-rui', me)).toBe('Outro utilizador')
-    expect(actorLabel('sub-rui', null)).toBe('Outro utilizador')
+  it('names the platform, the signed-in person and other people by their name (#204)', () => {
+    const nameOf = (subject: string) => (subject === 'sub-rui' ? 'Rui Costa' : 'Utilizador removido')
+    expect(actorLabel('system', me, nameOf)).toBe('Sistema')
+    expect(actorLabel('sub-marta', me, nameOf)).toBe('Marta Ferreira')
+    expect(actorLabel('sub-rui', me, nameOf)).toBe('Rui Costa')
+    expect(actorLabel('sub-rui', null, nameOf)).toBe('Rui Costa')
+    expect(actorLabel('sub-gone', me, nameOf)).toBe('Utilizador removido')
   })
 
   it('lists the changed fields in Portuguese, never the code of an unknown field', () => {
