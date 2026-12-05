@@ -142,7 +142,7 @@ export function HistoryPage() {
           footer={
             data && data.total > data.pageSize ? (
               <nav aria-label="Páginas do histórico" className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <span className="text-[0.875rem] text-ink-soft" aria-live="polite">
+                <span className="text-[0.8125rem] text-ink-soft" aria-live="polite">
                   Página {page + 1} de {pages} · {data.total} alterações
                 </span>
                 <div className="flex gap-2">
