@@ -1,6 +1,5 @@
 package pt.alinha.dashboardreports.internal.readmodel
 
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.scheduling.annotation.Async
@@ -8,7 +7,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
-import pt.alinha.core.compliance.EvaluationResults
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
@@ -29,31 +27,21 @@ class ReadModelListeners(
     private val tenants: TenantContext,
     private val tx: TransactionTemplate,
     private val projector: ReadModelProjector,
-    private val assessments: AssessmentSummaryRepository,
-    /** The assessment plugin's stored evaluations (core `EvaluationResults`); none in a test without it. */
-    private val evaluations: ObjectProvider<EvaluationResults>,
 ) {
     /**
-     * The figures come from the evaluation the assessment plugin stored before publishing the event. Only when it is
-     * that framework and catalogue version, and no later evaluation of the framework is already projected (an old
-     * event delivered late). `EvaluationResults` does not say which assessment it holds, so a later evaluation of the
-     * same catalogue version whose event is not projected yet cannot be told apart.
-     *
-     * shortcut: the figures are read when the event is projected, so besides that race, a [ProjectionReplay] of events
-     * rebuilt without them leaves the tenant's coverage and open gaps unknown ("—"). Both end once
-     * `AssessmentEvaluated` carries `coverage` and `openGaps` (an additive change in the assessment plugin) and this
-     * listener copies them.
+     * The Compliance Engine's figures travel with the event (assessment#50), so they always belong to this evaluation,
+     * whatever order events arrive in, and a [ProjectionReplay] keeps them. Copied, never computed (NFR05). An event
+     * published before assessment#50 has none: the figures stay unknown ("—").
      */
     @Async
     @TransactionalEventListener(fallbackExecution = true)
     fun on(event: AssessmentEvaluated) = project(event) {
-        val superseded = assessments.existsByFrameworkAndEvaluatedAtAfter(event.framework, event.occurredAt.asStored())
-        val evaluation = evaluations.ifAvailable?.takeUnless { superseded }?.latest(event.framework)
-            ?.takeIf { it.framework == event.framework && it.catalogueVersion == event.catalogueVersion }
         AssessmentWasEvaluated(
             event.tenantId, event.assessmentId, event.framework, event.catalogueVersion, event.occurredAt,
             // A figure the column refuses must not lose the whole projection: it is left out instead.
-            coverage = evaluation?.coverage?.takeIf { it in COVERAGE }, openGaps = evaluation?.gaps?.size,
+            coverage = event.coverage?.takeIf { it in COVERAGE },
+            openGaps = event.openGaps?.takeIf { it >= 0 },
+            engineVersion = event.engineVersion?.takeIf { it.isNotBlank() },
         )
     }
 

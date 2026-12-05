@@ -26,6 +26,8 @@ export const REASON_LABEL: Record<string, string> = {
   'answered-no': 'Respondeu que não',
   'answered-unknown': 'Respondeu que não sabe',
   'answered-partial': 'Respondeu que está em parte',
+  'weak-evidence': 'Respondeu que sim, mas a evidência não chega para este nível',
+  'evidence-failed': 'A verificação nos sistemas mostra uma falha',
 }
 
 export const OUTCOME_LABEL: Record<TraceEvidence['outcome'], string> = {
