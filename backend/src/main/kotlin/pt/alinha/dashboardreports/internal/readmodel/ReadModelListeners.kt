@@ -69,8 +69,8 @@ class ReadModelListeners(
      * (see [ReadModelProjector]); a new transaction then sees the committed row, so it is retried a few times. Any
      * other failure, or the last one, propagates: the core's async exception handler logs it with the event's tenant
      * and correlation id, and the publication stays incomplete (a replay of the tenant rebuilds the read models).
+     * [projection] only maps the event: it runs as the event's tenant, inside the transaction, and reads nothing.
      */
-    /** [projection] runs as the event's tenant, inside the transaction, so it may read through other plugins' apis. */
     private fun project(event: DomainEvent, projection: () -> ProjectionEvent) {
         tenants.runAs(event) { retryOnConflict { tx.executeWithoutResult { projector.apply(projection()) } } }
     }
