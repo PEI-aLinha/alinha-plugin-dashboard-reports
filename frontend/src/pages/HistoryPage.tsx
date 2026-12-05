@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { formatDateTime, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Button, DataTable, DateInput, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows, type ColumnDef } from '@alinha/ui'
+import { Button, DataTable, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows, TextInput, type ColumnDef } from '@alinha/ui'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
 import { actionLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
 
@@ -102,16 +102,18 @@ export function HistoryPage() {
           )}
         </Field>
         <Field label="Desde" optional>
-          {(p) => <DateInput id={p.id} value={filters.fromDay} onValueChange={(day) => change({ fromDay: day })} />}
+          {(p) => <TextInput id={p.id} type="date" value={filters.fromDay} max={filters.toDay || undefined} onChange={(e) => change({ fromDay: e.target.value })} />}
         </Field>
         <Field label="Até" optional error={badRange ? 'Esta data é anterior à data "Desde".' : undefined}>
           {(p) => (
-            <DateInput
+            <TextInput
               id={p.id}
+              type="date"
               value={filters.toDay}
+              min={filters.fromDay || undefined}
               aria-describedby={p.describedBy}
               invalid={p.invalid}
-              onValueChange={(day) => change({ toDay: day })}
+              onChange={(e) => change({ toDay: e.target.value })}
             />
           )}
         </Field>
