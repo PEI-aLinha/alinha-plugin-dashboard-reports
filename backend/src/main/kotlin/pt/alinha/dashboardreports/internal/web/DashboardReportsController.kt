@@ -9,8 +9,8 @@ import pt.alinha.core.access.RequiresPermission
 @RequestMapping("/api/dashboard-reports")
 class DashboardReportsController {
 
-    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`session:read`). */
-    @RequiresPermission("session")
+    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
+    @RequiresPermission("plugins")
     @GetMapping("/ping")
     fun ping() = mapOf("plugin" to "dashboard-reports", "status" to "ok")
 }
