@@ -127,16 +127,6 @@ export function entityLabel(entityType: string): string {
   return ENTITY_TYPES[entityType] ?? 'Outro'
 }
 
-/**
- * The actor is a Keycloak `sub` (names are not stored in the audit trail). Until the platform can resolve other
- * people's names (alinha#75), only the person signed in and the platform itself are named.
- */
-export function actorLabel(actor: string, me: { id: string; name: string } | null): string {
-  if (actor === SYSTEM_ACTOR) return 'aLinha (automático)'
-  if (me && actor === me.id) return me.name
-  return 'Outro utilizador'
-}
-
 /** A short sentence with what the entry's details say, or null when there is nothing to add. */
 export function detailsText(event: Pick<AuditEventDto, 'action' | 'details'>): string | null {
   const { details } = event
