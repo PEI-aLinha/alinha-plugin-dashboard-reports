@@ -21,10 +21,11 @@ export const REQUIREMENT_STATUS_LABEL: Record<NonNullable<RequirementTrace['stat
   gap: 'Com falhas',
 }
 
+/** `ControlTrace.reason`, in the contract's lower-case ids (alinha#267). */
 export const REASON_LABEL: Record<string, string> = {
-  ANSWERED_NO: 'Respondeu que não',
-  ANSWERED_UNKNOWN: 'Respondeu que não sabe',
-  ANSWERED_PARTIAL: 'Respondeu que está em parte',
+  'answered-no': 'Respondeu que não',
+  'answered-unknown': 'Respondeu que não sabe',
+  'answered-partial': 'Respondeu que está em parte',
 }
 
 export const OUTCOME_LABEL: Record<TraceEvidence['outcome'], string> = {

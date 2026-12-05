@@ -31,7 +31,7 @@ export function TraceabilityPage() {
     <>
       {header}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-[0.875rem] text-ink-soft">{view.catalogueTitle} · versão {view.catalogueVersion}</p>
+        <p className="text-[0.8125rem] text-ink-soft">{view.catalogueTitle} · versão {view.catalogueVersion}</p>
         <Checkbox label="Só requisitos com falhas" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)}
           disabled={!view.evaluated} />
       </div>
@@ -90,7 +90,7 @@ function Control({ control: c }: { control: ControlTrace }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[0.75rem] font-semibold text-muted">{c.id} · nível {labelOf(LEVEL_LABEL, c.level)}</span>
-          <span className="text-[0.875rem] text-ink">{c.title}</span>
+          <span className="text-[0.9375rem] text-ink">{c.title}</span>
           {c.reason && <span className="text-[0.8125rem] text-ink-soft">{labelOf(REASON_LABEL, c.reason)}</span>}
         </span>
         <Badge tone={c.status === 'compliant' ? 'signal' : c.status ? 'dark' : 'neutral'}>

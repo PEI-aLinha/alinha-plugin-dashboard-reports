@@ -14,7 +14,8 @@ class DashboardReportsPlugin : AlinhaPlugin {
         kind = PluginKind.FEATURE,
         version = "0.1.0",
         publishes = setOf(),
-        consumes = setOf(),
+        // RoadmapValidated joins when assessment#8 publishes it (ReadModelListeners).
+        consumes = setOf("AssessmentEvaluated", "RiskRegistered", "EvidenceCollected", "ConsultantAssigned"),
         permissions = setOf(PORTFOLIO_READ, TRACEABILITY_READ, DASHBOARD_READ),
         // Only consultants have a portfolio: the client's people see their own organization's dashboard.
         // Traceability is the consultant's working view of one client (alinha#26), with unvalidated results.

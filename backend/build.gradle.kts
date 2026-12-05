@@ -12,6 +12,11 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
+    // Only these plugins' `.events` packages, for the read models (dashboard-reports#2); ModularityTest holds it there.
+    // None of them depends on this plugin, so there is no cycle.
+    implementation(project(":assessment"))
+    implementation(project(":risk-assets"))
+    implementation(project(":organization"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)
