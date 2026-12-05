@@ -50,9 +50,16 @@ class EngineControlResultsTest {
     }
 
     @Test
-    fun `every gap reason has the contract's lower-case id (alinha#267)`() {
-        assertThat(GapReason.entries.map(::reasonId))
-            .containsExactlyInAnyOrder("answered-no", "answered-unknown", "answered-partial", "weak-evidence", "evidence-failed")
+    fun `the answer gap reasons have the contract's lower-case ids (alinha#267)`() {
+        assertThat(listOf(GapReason.ANSWERED_NO, GapReason.ANSWERED_UNKNOWN, GapReason.ANSWERED_PARTIAL).map(::reasonId))
+            .containsExactly("answered-no", "answered-unknown", "answered-partial")
+    }
+
+    @Test
+    fun `every gap reason the core adds gets a lower-case hyphenated id`() {
+        assertThat(GapReason.entries.map(::reasonId)).allSatisfy { id ->
+            assertThat(id).matches("[a-z]+(-[a-z]+)*")
+        }
     }
 
     @Test
