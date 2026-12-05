@@ -59,6 +59,9 @@ class AssessmentSummaryEntity(
     @Column(name = "open_gaps")
     var openGaps: Int? = null
         protected set
+    @Column(name = "engine_version")
+    var engineVersion: String? = null
+        protected set
     @Version
     @Column(nullable = false)
     var version: Long = 0
@@ -74,6 +77,7 @@ class AssessmentSummaryEntity(
         evaluatedAt = at
         coverage = if (again) coverage ?: e.coverage else e.coverage
         openGaps = if (again) openGaps ?: e.openGaps else e.openGaps
+        engineVersion = if (again) engineVersion ?: e.engineVersion else e.engineVersion
     }
 
     fun validated(e: RoadmapWasValidated) {

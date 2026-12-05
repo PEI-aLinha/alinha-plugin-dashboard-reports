@@ -35,6 +35,7 @@ class ReadModelIntegrationTest {
     @Autowired private lateinit var query: ComplianceSummaryQuery
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
+    @Autowired private lateinit var assessments: AssessmentSummaryRepository
 
     private val tenant = TenantId(UUID.randomUUID())
     private val assessment = UUID.randomUUID()
@@ -58,6 +59,11 @@ class ReadModelIntegrationTest {
         tenants.runAs(as_) { tx.executeWithoutResult { events.forEach(projector::apply) } }
 
     private fun summary(of: TenantId = tenant) = tenants.runAs(of) { query.summary() }
+
+    /** Nothing reads `engine_version` yet, so the test reads the row. */
+    private fun storedEngineVersion() = tenants.runAs(tenant) {
+        tx.execute { assessments.findOneByAssessmentId(assessment)?.engineVersion }
+    }
 
     @Test
     fun `each event updates the summary`() {
@@ -165,12 +171,13 @@ class ReadModelIntegrationTest {
     @Test
     fun `an evaluation delivered again without figures keeps the ones already stored`() {
         val at = T0.plusNanos(123_456_789)
-        deliver(evaluated(at).copy(coverage = 0.6, openGaps = 3))
+        deliver(evaluated(at).copy(coverage = 0.6, openGaps = 3, engineVersion = "controls-v2"))
 
         deliver(evaluated(at))
 
         assertThat(summary().frameworks.single().coverage).isEqualTo(0.6)
         assertThat(summary().frameworks.single().openGaps).isEqualTo(3)
+        assertThat(storedEngineVersion()).isEqualTo("controls-v2")
     }
 
     @Test
