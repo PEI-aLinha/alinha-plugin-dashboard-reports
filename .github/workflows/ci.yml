@@ -14,13 +14,13 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/4-client-dashboard
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/dashboard-reports
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
-      # Coordinated change with alinha#278 (the /summary rows in docs/rbac.md): back to main once it merges.
-      main-ref: feat/4-client-dashboard
+      # Coordinated change with the main repo's branch of the same name: back to main before merging.
+      main-ref: claude/ecstatic-dijkstra-e91i6p
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
