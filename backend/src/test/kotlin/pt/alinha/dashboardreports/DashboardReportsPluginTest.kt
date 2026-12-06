@@ -13,9 +13,15 @@ class DashboardReportsPluginTest {
     }
 
     @Test
-    fun `only consultants may read the portfolio and the traceability view`() {
-        assertEquals(setOf("portfolio:read", "traceability:read"), manifest.permissions)
-        assertEquals(mapOf("consultant" to setOf("portfolio:read", "traceability:read")), manifest.rolePermissions)
+    fun `portfolio and traceability are the consultant's, the dashboard also the Designated Officer's, never the analyst's`() {
+        assertEquals(setOf("portfolio:read", "traceability:read", "dashboard:read"), manifest.permissions)
+        assertEquals(
+            mapOf(
+                "consultant" to setOf("portfolio:read", "traceability:read", "dashboard:read"),
+                "responsible" to setOf("dashboard:read"),
+            ),
+            manifest.rolePermissions,
+        )
     }
 
     @Test

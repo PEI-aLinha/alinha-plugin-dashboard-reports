@@ -15,3 +15,4 @@ consumes:         # events it consumes (read models, #2)
 permissions:
   - portfolio:read   # the consultant's portfolio dashboard (#3), across every assigned client
   - traceability:read   # the consultant's traceability view of one client (alinha#26)
+  - dashboard:read   # the organization's compliance dashboard (#4): Designated Officer and consultant, never the analyst
