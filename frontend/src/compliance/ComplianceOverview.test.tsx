@@ -1,0 +1,232 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
+import { ClientHomePage, ConsultantOverviewPage } from '../pages/DashboardReportsPage'
+import { ROADMAP_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
+
+afterEach(cleanup)
+
+const ACME = { id: 't-acme', slug: 'acme', name: 'Acme, Lda.' }
+const SCOPE = { answers: {}, result: null, qualification: null, nis2: { classification: 'important', official: false, suggested: 'important' }, entityTypes: [] }
+/** The n-th assessment is updated a day after the one before it, so the last one listed is the latest. */
+const assessment = (status: string, n = 0, framework = 'nis2-qnrcs') => ({
+  id: `a${n + 1}`, framework, catalogueVersion: 1, status,
+  progress: { answered: 10, total: 10 }, createdAt: '2026-11-20T10:00:00Z', updatedAt: `2026-11-${25 + n}T10:00:00Z`,
+})
+
+const DASHBOARD: ClientDashboard = {
+  frameworks: [{
+    framework: 'nis2-qnrcs', catalogueVersion: 1, assessmentId: 'a1', engineVersion: 'compliance-engine/1', coverage: 0.62, openGaps: 7,
+    validatedAt: '2026-11-28T10:00:00Z',
+  }],
+  evidence: [
+    { provider: 'code-repository', satisfied: 4, notSatisfied: 1, lastCollectedAt: '2026-12-01T08:00:00Z' },
+    { provider: 'external-surface', satisfied: 3, notSatisfied: 0, lastCollectedAt: '2026-12-02T08:00:00Z' },
+  ],
+  consultant: { name: 'Marta Sousa', email: 'marta@alinha.pt' },
+}
+
+const ROADMAP = {
+  actions: [
+    { id: 'x1', title: 'Ativar o segundo fator nos acessos remotos', dueOn: '2020-01-10', rank: 1 },
+    { id: 'x2', title: 'Isolar as cópias de segurança da rede', dueOn: '2099-03-01', rank: 2 },
+    { id: 'x3', title: 'Política de segurança aprovada', dueOn: null, rank: 3 },
+  ],
+}
+
+const RISKS = {
+  items: [
+    { id: 'r1', threat: 'Ransomware', plainLanguage: 'Um vírus pode parar a produção durante dias.', level: 'high' },
+    { id: 'r2', threat: 'Phishing', plainLanguage: null, level: 'medium' },
+  ],
+  page: 0, pageSize: 3, total: 2,
+}
+
+type Answers = Partial<Record<string, () => unknown>>
+
+function renderHome(
+  status: string | { items: ReturnType<typeof assessment>[] },
+  answers: Answers = {},
+  can: PluginHost['can'] = () => true,
+  area: 'client' | 'consultant' = 'client',
+) {
+  const items = typeof status === 'string' ? [assessment(status)] : status.items
+  const routes: Answers = {
+    '/organization/scope': () => SCOPE,
+    '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
+    [SUMMARY_PATH]: () => DASHBOARD,
+    [ROADMAP_PATH]: () => ROADMAP,
+    [TOP_RISKS_PATH]: () => RISKS,
+    ...answers,
+  }
+  const api = vi.fn(async (path: string) => {
+    const answer = routes[path]
+    if (!answer) throw new Error(`unexpected ${path}`)
+    return answer()
+  })
+  const host: PluginHost = {
+    tenantId: ACME.id, organization: ACME, organizations: [ACME],
+    user: area === 'client' ? { id: 'u1', name: 'Rui Almeida', roles: ['responsible'] } : { id: 'u2', name: 'Marta Sousa', roles: ['consultant'] },
+    can, api: api as PluginHost['api'], reauthenticate: async () => {},
+  }
+  const path = area === 'client' ? '/org/acme/dashboard' : '/portfolio/acme/dashboard'
+  const page = area === 'client' ? <ClientHomePage /> : <ConsultantOverviewPage />
+  const router = createMemoryRouter([{ path, element: page }], { initialEntries: [path] })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PluginHostContext.Provider value={host}><RouterProvider router={router} /></PluginHostContext.Provider>
+    </QueryClientProvider>,
+  )
+  return api
+}
+
+const card = async (title: string) => (await screen.findByRole('heading', { level: 3, name: title })).closest('div')!
+const asked = (api: ReturnType<typeof vi.fn>, path: string) => api.mock.calls.some(([p]) => p === path)
+
+describe('the compliance dashboard on the client home (#4)', () => {
+  it('after validation shows coverage, deadlines, top risks, evidence and the consultant', async () => {
+    renderHome('validated')
+
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText('62%')).toBeTruthy()
+    expect(within(coverage).getByText('NIS2 (QNRCS)')).toBeTruthy()
+    expect(within(coverage).getByText('7')).toBeTruthy()
+    // No link to the results until assessment#47 adds the page.
+    expect(within(coverage).queryByRole('link')).toBeNull()
+
+    const deadlines = await card('Próximos prazos')
+    expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos')).toBeTruthy()
+    const due = await within(deadlines).findAllByRole('listitem')
+    expect(due.map((li) => li.textContent)).toEqual([expect.stringContaining('Isolar as cópias')])
+
+    const risks = await card('Riscos principais')
+    expect(await within(risks).findByText('Um vírus pode parar a produção durante dias.')).toBeTruthy()
+    expect(within(risks).getByText('Phishing')).toBeTruthy()
+
+    const evidence = await card('Evidências técnicas')
+    expect(within(evidence).getByText('Repositório de código')).toBeTruthy()
+    expect(within(evidence).getByText('1 com falhas')).toBeTruthy()
+    expect(within(evidence).getByText('Tudo em ordem')).toBeTruthy()
+
+    const consultant = await card('Contacto para urgências')
+    expect(within(consultant).getByText('Marta Sousa')).toBeTruthy()
+    expect(within(consultant).getByRole('link', { name: 'marta@alinha.pt' }).getAttribute('href')).toBe('mailto:marta@alinha.pt')
+  })
+
+  it('before validation shows no dashboard and asks for none of its data', async () => {
+    const api = renderHome('evaluated')
+
+    expect(await screen.findByText('A aguardar validação')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
+    expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAP_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
+  })
+
+  it('without dashboard:read (an analyst) there is no dashboard', async () => {
+    const api = renderHome('validated', {}, (resource) => resource !== 'dashboard')
+
+    expect(await screen.findByText('O seu plano de ação está pronto')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
+    expect(asked(api, SUMMARY_PATH)).toBe(false)
+  })
+
+  it('an unknown figure is "—", never 0', async () => {
+    renderHome('validated', {
+      [SUMMARY_PATH]: () => ({
+        ...DASHBOARD,
+        frameworks: [{ ...DASHBOARD.frameworks[0], coverage: null, openGaps: null }],
+        consultant: { name: 'Marta Sousa', email: null },
+      }),
+    })
+
+    const coverage = await card('Cobertura por regulamento')
+    expect((await within(coverage).findAllByText('—')).length).toBe(2)
+    expect(within(coverage).queryByRole('progressbar')).toBeNull()
+    expect(within(await card('Contacto para urgências')).queryByRole('link')).toBeNull()
+  })
+
+  it('when the identity provider did not answer, the contact is unavailable and no one is named', async () => {
+    renderHome('validated', { [SUMMARY_PATH]: () => ({ ...DASHBOARD, consultant: { name: null, email: null } }) })
+
+    const contact = await card('Contacto para urgências')
+    expect(await within(contact).findByText('Não foi possível obter o contacto neste momento. Tente de novo mais tarde.')).toBeTruthy()
+    expect(within(contact).queryByText('Nome por indicar')).toBeNull()
+    expect(within(contact).queryByRole('link')).toBeNull()
+  })
+
+  it('no roadmap yet and a closed register say so, without failing the other cards', async () => {
+    renderHome('validated', {
+      [ROADMAP_PATH]: () => { throw new ApiError(404, ROADMAP_PATH, undefined, { code: 'ROADMAP_NOT_FOUND' }) },
+      [TOP_RISKS_PATH]: () => { throw new ApiError(409, TOP_RISKS_PATH, undefined, { code: 'ROADMAP_NOT_VALIDATED' }) },
+    })
+
+    expect(await within(await card('Próximos prazos')).findByText('Os prazos do plano de ação ainda não aparecem aqui.')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
+    expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
+  })
+
+  it('a card whose data fails offers to try again, and the others still show', async () => {
+    renderHome('validated', { [SUMMARY_PATH]: () => { throw new ApiError(500, SUMMARY_PATH) } })
+
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText('Não foi possível carregar estes dados.')).toBeTruthy()
+    expect(within(coverage).getByRole('button', { name: 'Tentar de novo: Cobertura por regulamento' })).toBeTruthy()
+    // The three summary cards fail together; each retry says which card it is for.
+    expect(within(await card('Evidências técnicas')).getByRole('button', { name: 'Tentar de novo: Evidências técnicas' })).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
+  })
+
+  it('a roadmap or register the role cannot read (403) is not there, not a failure', async () => {
+    renderHome('validated', {
+      [ROADMAP_PATH]: () => { throw new ApiError(403, ROADMAP_PATH) },
+      [TOP_RISKS_PATH]: () => { throw new ApiError(403, TOP_RISKS_PATH) },
+    })
+
+    expect(await within(await card('Próximos prazos')).findByText('Os prazos do plano de ação ainda não aparecem aqui.')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Os riscos aparecem depois de a avaliação ser validada.')).toBeTruthy()
+    expect(screen.queryByText('Não foi possível carregar estes dados.')).toBeNull()
+  })
+
+  it('more overdue actions than slots never hide the next deadline', async () => {
+    const missed = [1, 2, 3, 4].map((i) => ({ id: `m${i}`, title: `Ação atrasada ${i}`, dueOn: `2020-01-0${i}`, rank: i }))
+    renderHome('validated', {
+      [ROADMAP_PATH]: () => ({ actions: [...missed, { id: 'n1', title: 'Rever as permissões de acesso', dueOn: '2099-01-01', rank: 9 }] }),
+    })
+
+    const deadlines = await card('Próximos prazos')
+    expect(await within(deadlines).findByText('4 ações com o prazo ultrapassado')).toBeTruthy()
+    expect(within(deadlines).getByRole('list', { name: 'Próximos prazos' }).textContent).toContain('Rever as permissões de acesso')
+  })
+
+  it('a newer draft (a reassessment or another framework) keeps the validated dashboard', async () => {
+    renderHome({ items: [assessment('validated', 0), assessment('draft', 1, 'soc-cmm')] })
+
+    expect(await screen.findByText('Continuar avaliação')).toBeTruthy()
+    expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
+  })
+
+  it('the consultant sees the same cards on the client overview, without the contact card', async () => {
+    renderHome('validated', {}, () => true, 'consultant')
+
+    expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Contacto para urgências' })).toBeNull()
+  })
+
+  it('the consultant without dashboard:read sees no dashboard', async () => {
+    const api = renderHome('validated', {}, (resource) => resource !== 'dashboard', 'consultant')
+
+    expect(await screen.findByText('O plano de ação foi validado')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
+    expect(asked(api, SUMMARY_PATH)).toBe(false)
+  })
+
+  it('a new organization: no validated evaluation, no evidence, no consultant yet', async () => {
+    renderHome('validated', { [SUMMARY_PATH]: () => ({ frameworks: [], evidence: [], consultant: null }) })
+
+    expect(await within(await card('Cobertura por regulamento')).findByText('Aparece depois de a primeira avaliação ser validada.')).toBeTruthy()
+    expect(within(await card('Evidências técnicas')).getByRole('link', { name: 'Ver integrações' })).toBeTruthy()
+    expect(within(await card('Contacto para urgências')).getByText('Ainda não há um contacto disponível para a sua organização.')).toBeTruthy()
+  })
+})

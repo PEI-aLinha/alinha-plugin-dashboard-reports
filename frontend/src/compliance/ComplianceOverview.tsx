@@ -1,0 +1,223 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CalendarClock, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-react'
+import { formatDate } from '@alinha/plugin-sdk'
+import { Badge, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
+import {
+  coveragePercent,
+  coverageText,
+  deadlines,
+  frameworkLabel,
+  providerLabel,
+  riskTitle,
+  todayIso,
+  UNKNOWN,
+  type ClientDashboard,
+  type Risk,
+  type RoadmapAction,
+} from './compliance'
+import { useComplianceData } from './useComplianceData'
+
+/** Paths relative to the home page (`…/:org/dashboard`). */
+const sibling = (path: string) => `../${path}`
+
+const linkClass = 'text-sm font-bold text-brand hover:underline'
+
+/**
+ * The organization's compliance dashboard (dashboard-reports#4, FR27, US25), shown once an assessment is validated:
+ * coverage per framework, the roadmap deadlines, the technical evidence, the top risks and, for the client, who to
+ * contact. The consultant sees the same cards on their overview of the client, without the contact (it is them). Each
+ * card loads on its own, so a source that fails or is not granted never hides the others. The figures are the
+ * Compliance Engine's and the read models' (NFR05): nothing is computed here.
+ */
+export function ComplianceOverview({ audience = 'client' }: { audience?: 'client' | 'consultant' }) {
+  const { summary, roadmap, risks } = useComplianceData()
+  return (
+    <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
+      <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
+          {(d) => <Coverage dashboard={d} />}
+        </Widget>
+        <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
+          missing="Os prazos do plano de ação ainda não aparecem aqui.">
+          {(r) => <Deadlines actions={r.actions} />}
+        </Widget>
+        <Widget icon={<ShieldAlert className="size-4" aria-hidden />} title="Riscos principais" state={risks}
+          missing="Os riscos aparecem depois de a avaliação ser validada.">
+          {(r) => <TopRisks risks={r.items} />}
+        </Widget>
+        <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Evidências técnicas" state={summary}>
+          {(d) => <Evidence dashboard={d} />}
+        </Widget>
+        {audience === 'client' && (
+          <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="Contacto para urgências" state={summary}>
+            {(d) => <Consultant dashboard={d} />}
+          </Widget>
+        )}
+      </div>
+    </section>
+  )
+}
+
+interface WidgetState<T> {
+  data: T | undefined
+  isPending: boolean
+  isError: boolean
+  refetch: () => unknown
+  /** Not granted, or not there yet (no roadmap, register closed): says [missing] instead of failing. */
+  missing?: boolean
+}
+
+/** One card: its title, then loading, a short failure with a retry, the [missing] text or the content. */
+function Widget<T>({ icon, title, state, missing, children }: {
+  icon: ReactNode
+  title: string
+  state: WidgetState<T>
+  missing?: string
+  children: (data: T) => ReactNode
+}) {
+  let body: ReactNode
+  if (state.missing && missing) body = <p className="text-sm text-ink-soft">{missing}</p>
+  else if (state.isError) {
+    body = (
+      <div role="alert" className="flex flex-col items-start gap-2 text-sm text-ink-soft">
+        <p>Não foi possível carregar estes dados.</p>
+        <button type="button" className={linkClass} aria-label={`Tentar de novo: ${title}`} onClick={() => void state.refetch()}>
+          Tentar de novo
+        </button>
+      </div>
+    )
+  } else if (state.isPending || state.data === undefined) {
+    body = <div role="status" aria-label={`A carregar ${title.toLocaleLowerCase('pt-PT')}`} className="flex flex-col gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /></div>
+  } else body = children(state.data)
+  return (
+    <Card className="flex flex-col gap-3 px-5 py-4">
+      <h3 className="flex items-center gap-2 text-[0.9375rem] font-bold">
+        <span className="grid size-7 place-items-center rounded-[8px] bg-brand-soft text-brand">{icon}</span>
+        {title}
+      </h3>
+      {body}
+    </Card>
+  )
+}
+
+function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
+  if (dashboard.frameworks.length === 0) {
+    return <p className="text-sm text-ink-soft">Aparece depois de a primeira avaliação ser validada.</p>
+  }
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Cobertura por regulamento">
+      {dashboard.frameworks.map((f) => {
+        const coverage = f.coverage
+        const gaps = f.openGaps === null ? UNKNOWN : String(f.openGaps)
+        return (
+          <li key={f.framework} className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold">{frameworkLabel(f.framework)}</span>
+              <span className="text-lg font-extrabold">{coverageText(coverage)}</span>
+            </div>
+            {coverage !== null && (
+              <div role="progressbar" aria-label={`Cobertura de ${frameworkLabel(f.framework)}`} aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={coveragePercent(coverage)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
+              </div>
+            )}
+            <p className="text-sm text-ink-soft">
+              Medidas por cumprir: <strong className="text-ink">{gaps}</strong> · validada a {formatDate(f.validatedAt)}
+            </p>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Deadlines({ actions }: { actions: RoadmapAction[] }) {
+  const { overdue, upcoming } = deadlines(actions, todayIso())
+  if (overdue.length === 0 && upcoming.length === 0) {
+    return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {overdue.length > 0 && (
+        <p className="flex items-center gap-2 text-sm">
+          <Badge tone="dark">Em atraso</Badge>
+          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
+        </p>
+      )}
+      {upcoming.length > 0
+        ? (
+          <ul className="flex flex-col gap-2.5" aria-label="Próximos prazos">
+            {upcoming.map((action) => (
+              <li key={action.id} className="flex items-start justify-between gap-3">
+                <span className="min-w-0 text-sm">{action.title}</span>
+                <span className="shrink-0 text-sm font-bold">{formatDate(action.dueOn)}</span>
+              </li>
+            ))}
+          </ul>
+        )
+        : <p className="text-sm text-ink-soft">Não há outros prazos marcados.</p>}
+    </div>
+  )
+}
+
+function TopRisks({ risks }: { risks: Risk[] }) {
+  if (risks.length === 0) return <p className="text-sm text-ink-soft">Ainda não há riscos registados.</p>
+  return (
+    <ul className="flex flex-col gap-2.5" aria-label="Riscos principais">
+      {risks.map((r) => (
+        <li key={r.id} className="flex items-start justify-between gap-3">
+          <span className="min-w-0 text-sm">{riskTitle(r)}</span>
+          <RiskBadge level={r.level} />
+        </li>
+      ))}
+      <li><Link to={sibling('risks')} relative="path" className={linkClass}>Ver todos os riscos</Link></li>
+    </ul>
+  )
+}
+
+function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
+  if (dashboard.evidence.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-2 text-sm text-ink-soft">
+        <p>Ainda não há verificações automáticas. Com uma integração ligada, a plataforma verifica algumas medidas sozinha.</p>
+        <Link to={sibling('integrations')} relative="path" className={linkClass}>Ver integrações</Link>
+      </div>
+    )
+  }
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Evidências técnicas">
+      {dashboard.evidence.map((e) => (
+        <li key={e.provider} className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">{providerLabel(e.provider)}</span>
+            {e.notSatisfied > 0 ? <Badge tone="dark">{e.notSatisfied} com falhas</Badge> : <Badge tone="signal">Tudo em ordem</Badge>}
+          </div>
+          <p className="text-sm text-ink-soft">
+            {e.satisfied} {e.satisfied === 1 ? 'verificação passou' : 'verificações passaram'} · última recolha a {formatDate(e.lastCollectedAt)}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
+  const consultant = dashboard.consultant
+  if (!consultant) return <p className="text-sm text-ink-soft">Ainda não há um contacto disponível para a sua organização.</p>
+  // Both null: the identity provider did not answer, so who is assigned now is unknown. Never name anyone.
+  if (consultant.name === null && consultant.email === null) {
+    return <p className="text-sm text-ink-soft">Não foi possível obter o contacto neste momento. Tente de novo mais tarde.</p>
+  }
+  const email = consultant.email
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <Eyebrow>Quem acompanha a sua organização</Eyebrow>
+      <p className="text-[0.9375rem] font-bold">{consultant.name ?? 'Nome por indicar'}</p>
+      {email
+        ? <a href={`mailto:${email}`} className={linkClass}>{email}</a>
+        : <p className="text-ink-soft">E-mail: {UNKNOWN}</p>}
+    </div>
+  )
+}
