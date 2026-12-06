@@ -14,12 +14,8 @@ permissions:
 
 jobs:
   ci:
-    # Needs the core's EvaluationResults (alinha#177, on feat/23-soc-cmm) and AssignedTenantReads (alinha
-    # feat/event-consumers): the main repo's feat/event-consumers-engine has both. Back to @main, without main-ref,
-    # once both merge.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/event-consumers-engine
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
-      main-ref: feat/event-consumers-engine
       plugin-path: plugins/feature/dashboard-reports
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
