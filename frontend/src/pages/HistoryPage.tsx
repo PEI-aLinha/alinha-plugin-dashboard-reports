@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
-import { formatDateTime, useApiQuery, useHost } from '@alinha/plugin-sdk'
+import { formatDateTime, SYSTEM_NAME, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Button, DataTable, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows, TextInput, type ColumnDef } from '@alinha/ui'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
 import { actionLabel, actorLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
@@ -16,7 +16,7 @@ function actorOptions(signedIn: boolean) {
   return [
     { value: 'all', label: 'Todos' },
     ...(signedIn ? [{ value: 'me', label: 'Só as minhas alterações' }] : []),
-    { value: 'system', label: 'Só as automáticas (aLinha)' },
+    { value: 'system', label: `Só as automáticas (${SYSTEM_NAME})` },
   ]
 }
 
@@ -49,6 +49,10 @@ export function HistoryPage() {
       withoutPage(previousQuery?.queryKey.at(-1)) === firstPage ? previous : undefined,
   })
 
+  // A failed names call only turns the names into "Utilizador": the history itself still shows (alinha#204).
+  const { nameOf } = useUserNames(history.data?.items.map((e) => e.actor) ?? [])
+  const who = (actor: string) => actorLabel(actor, user, nameOf)
+
   const change = (patch: Partial<HistoryFilters>) => {
     setFilters((f) => ({ ...f, ...patch }))
     setPage(0)
@@ -63,7 +67,7 @@ export function HistoryPage() {
       cell: ({ row }) => <time dateTime={row.original.occurredAt}>{formatDateTime(row.original.occurredAt)}</time>,
       meta: { width: 170 },
     },
-    { id: 'who', header: 'Quem', cell: ({ row }) => actorLabel(row.original.actor, user), meta: { width: 190 } },
+    { id: 'who', header: 'Quem', cell: ({ row }) => who(row.original.actor), meta: { width: 190 } },
     {
       id: 'what',
       header: 'O quê',
@@ -127,7 +131,7 @@ export function HistoryPage() {
           columns={columns}
           getRowId={(e) => e.id}
           caption="Histórico de alterações, das mais recentes para as mais antigas"
-          renderCard={(e) => <HistoryCard event={e} who={actorLabel(e.actor, user)} />}
+          renderCard={(e) => <HistoryCard event={e} who={who(e.actor)} />}
           empty={
             <EmptyState className="border-0" icon={<History className="size-5" aria-hidden />} title={filtered ? 'Nenhuma alteração com estes filtros' : 'Ainda não há alterações registadas'}>
               {filtered ? (

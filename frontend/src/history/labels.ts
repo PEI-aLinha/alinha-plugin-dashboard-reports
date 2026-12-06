@@ -1,4 +1,5 @@
 import type { AuditEventDto } from '@alinha/api-client'
+import { SYSTEM_NAME, SYSTEM_SUBJECT } from '@alinha/plugin-sdk'
 
 /**
  * Plain-language text for what the audit trail records. The audit trail stores codes (`organization.updated`,
@@ -122,8 +123,6 @@ const FIELDS: Record<string, string> = {
   permanentContact: 'ponto de contacto permanente',
 }
 
-/** Who did a change, as recorded by the core (docs/audit.md). */
-export const SYSTEM_ACTOR = 'system'
 
 export function actionLabel(action: string): string {
   return ACTIONS[action] ?? 'Outra alteração'
@@ -134,13 +133,14 @@ export function entityLabel(entityType: string): string {
 }
 
 /**
- * The actor is a Keycloak `sub` (names are not stored in the audit trail). Until the platform can resolve other
- * people's names (alinha#75), only the person signed in and the platform itself are named.
+ * The actor is a Keycloak `sub` (names are not stored in the audit trail). The platform is "Sistema"; the person
+ * signed in is named from the session, so their own changes never wait for the names call; everyone else comes from
+ * `nameOf` (`useUserNames`, alinha#204), which answers "Utilizador removido" or "Utilizador", never an id.
  */
-export function actorLabel(actor: string, me: { id: string; name: string } | null): string {
-  if (actor === SYSTEM_ACTOR) return 'aLinha (automático)'
+export function actorLabel(actor: string, me: { id: string; name: string } | null, nameOf: (subject: string) => string): string {
+  if (actor === SYSTEM_SUBJECT) return SYSTEM_NAME
   if (me && actor === me.id) return me.name
-  return 'Outro utilizador'
+  return nameOf(actor)
 }
 
 /** A short sentence with what the entry's details say, or null when there is nothing to add. */

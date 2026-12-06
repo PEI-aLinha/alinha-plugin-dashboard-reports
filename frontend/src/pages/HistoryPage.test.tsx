@@ -31,14 +31,33 @@ function pageOf(items: AuditEventDto[], total = items.length, page = 0): AuditEv
   return { items, page, pageSize: 20, total }
 }
 
-function renderPage(api: (path: string) => Promise<unknown>, user: PluginHost['user'] = ME) {
+const RUI = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+const GONE = '9b2f4c1e-3d5a-4e8b-a1c7-2f6d8e0b4a93'
+
+/** `POST /users/names` as the core answers it: people related to the organization by name, anyone else as removed. */
+async function knownNames(init?: RequestInit): Promise<unknown> {
+  const { subjects } = JSON.parse(String(init?.body)) as { subjects: string[] }
+  const known: Record<string, string> = { [ME.id]: ME.name, [RUI]: 'Rui Costa' }
+  return {
+    names: Object.fromEntries(
+      subjects.map((s) => [s, known[s] ? { name: known[s], kind: 'person' } : { name: 'Utilizador removido', kind: 'removed' }]),
+    ),
+  }
+}
+
+/** [api] answers the history; the names call goes to [names], so `spy` only sees history requests. */
+function renderPage(
+  api: (path: string) => Promise<unknown>,
+  user: PluginHost['user'] = ME,
+  names: (init?: RequestInit) => Promise<unknown> = knownNames,
+) {
   const spy = vi.fn(api)
   const host: PluginHost = {
     tenantId: 't1',
     organization: { id: 't1', slug: 'acme', name: 'Componentes Águeda, Lda.' },
     user,
     can: () => true,
-    api: spy as PluginHost['api'],
+    api: ((path: string, init?: RequestInit) => (path === '/users/names' ? names(init) : spy(path))) as PluginHost['api'],
     reauthenticate: async () => {},
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -73,15 +92,40 @@ describe('HistoryPage', () => {
     renderPage(async () =>
       pageOf([
         event({ actor: 'sub-marta', action: 'organization.updated', entityType: 'organization', details: { changed: ['name', 'address'] } }),
-        event({ actor: 'sub-rui', action: 'organization.registered', entityType: 'organization' }),
+        event({ actor: RUI, action: 'organization.registered', entityType: 'organization' }),
       ]),
     )
 
     expect(await screen.findAllByText('Alterou os dados da organização')).not.toHaveLength(0)
     expect(screen.getAllByText('Mudou: nome e morada.')).not.toHaveLength(0)
     expect(screen.getAllByText('Marta Ferreira')).not.toHaveLength(0)
-    expect(screen.getAllByText('Outro utilizador')).not.toHaveLength(0)
+    expect((await screen.findAllByText('Rui Costa')).length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { level: 1, name: 'Histórico de alterações' })).toBeTruthy()
+  })
+
+  it('names other people, the platform and removed accounts, and never shows an id (#204)', async () => {
+    renderPage(async () => pageOf([event({ actor: RUI }), event({ actor: 'system' }), event({ actor: GONE })]))
+
+    expect((await screen.findAllByText('Rui Costa')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Sistema').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Utilizador removido').length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toContain(RUI)
+    expect(document.body.textContent).not.toContain(GONE)
+  })
+
+  it('still shows the history when the names cannot be loaded', async () => {
+    renderPage(
+      async () => pageOf([event({ actor: RUI, action: 'organization.updated', entityType: 'organization' })]),
+      ME,
+      async () => {
+        throw new ApiError(503, '/users/names')
+      },
+    )
+
+    expect(await screen.findAllByText('Alterou os dados da organização')).not.toHaveLength(0)
+    await waitFor(() => expect(screen.getAllByText('Utilizador').length).toBeGreaterThan(0))
+    expect(document.body.textContent).not.toContain(RUI)
+    expect(screen.queryByText('Não conseguimos carregar estes dados')).toBeNull()
   })
 
   it('says when there is nothing recorded yet', async () => {
