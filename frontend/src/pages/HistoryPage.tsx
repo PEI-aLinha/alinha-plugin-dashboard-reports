@@ -101,14 +101,13 @@ export function HistoryPage() {
           )}
         </Field>
         <Field label="Desde" optional>
-          {(p) => <DateInput id={p.id} value={filters.fromDay} max={filters.toDay || undefined} onChange={(day) => change({ fromDay: day })} />}
+          {(p) => <DateInput id={p.id} value={filters.fromDay} onChange={(day) => change({ fromDay: day })} />}
         </Field>
         <Field label="Até" optional error={badRange ? 'Esta data é anterior à data "Desde".' : undefined}>
           {(p) => (
             <DateInput
               id={p.id}
               value={filters.toDay}
-              min={filters.fromDay || undefined}
               describedBy={p.describedBy}
               invalid={p.invalid}
               onChange={(day) => change({ toDay: day })}
