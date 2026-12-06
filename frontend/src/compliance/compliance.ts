@@ -42,7 +42,8 @@ const FRAMEWORKS: Record<string, string> = {
   'nis2-qnrcs': 'NIS2 (QNRCS)',
   'soc-cmm': 'Maturidade do SOC (SOC-CMM)',
 }
-export const frameworkLabel = (id: string) => FRAMEWORKS[id] ?? id
+/** Never the framework's id on screen: an unknown one is "Outro referencial". */
+export const frameworkLabel = (id: string) => FRAMEWORKS[id] ?? 'Outro referencial'
 
 const PROVIDERS: Record<string, string> = {
   'code-repository': 'Repositório de código',
@@ -52,18 +53,17 @@ const PROVIDERS: Record<string, string> = {
 export const providerLabel = (id: string) => PROVIDERS[id] ?? 'Outra integração'
 
 /**
- * `0.666…` → `67`. Never 100 while something is still missing: `0.996` is `99`, and so is a coverage of 1 next to
- * [openGaps] above 0, whatever the engine counts. A full bar always means every measure is met.
+ * The Compliance Engine's coverage as a whole percentage, rounded down: `0.666…` → `66`, `0.996` → `99`. Only the
+ * engine's own 1 is `100`. Rounding down never shows more than the engine computed; nothing else is changed (NFR05).
  */
-export function coveragePercent(coverage: number, openGaps?: number | null): number {
-  const percent = Math.round(coverage * 100)
-  const missing = coverage < 1 || (openGaps ?? 0) > 0
-  return percent === 100 && missing ? 99 : percent
+export function coveragePercent(coverage: number): number {
+  // The epsilon only undoes binary float error (0.29 * 100 is 28.999…): it never lifts a real 0.996 to 100.
+  return Math.floor(coverage * 100 + 1e-9)
 }
 
 /** `0.666…` → `67%`; unknown → "—". */
-export function coverageText(coverage: number | null | undefined, openGaps?: number | null): string {
-  return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage, openGaps)}%`
+export function coverageText(coverage: number | null | undefined): string {
+  return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage)}%`
 }
 
 export interface Deadlines {

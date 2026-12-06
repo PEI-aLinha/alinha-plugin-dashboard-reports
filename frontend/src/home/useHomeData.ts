@@ -18,6 +18,9 @@ export interface HomeData {
   validated: boolean
 }
 
+/** The contract's largest page of assessments. */
+const ASSESSMENTS_PAGE = 100
+
 /**
  * The scope and the assessments of the current organization, from the organization and assessment plugins' APIs
  * (dashboard-reports#22). The tenant comes from the host, so the same hook serves the client home and the
@@ -29,7 +32,8 @@ export function useHomeData(): HomeData {
   const scope = useApiQuery<OrganizationScopeDto>(['dashboard-reports', 'home', 'scope'], '/organization/scope')
   const assessments = useApiQuery<{ items: AssessmentItem[] }>(
     ['dashboard-reports', 'home', 'assessments'],
-    '/assessment/assessments',
+    // The largest page: an organization has a handful of assessments (one open per framework), far under 100.
+    `/assessment/assessments?page=0&pageSize=${ASSESSMENTS_PAGE}`,
     { enabled: canReadAssessment },
   )
 

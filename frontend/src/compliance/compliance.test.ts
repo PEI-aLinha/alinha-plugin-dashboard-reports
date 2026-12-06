@@ -40,22 +40,20 @@ describe('deadlines', () => {
 
 describe('labels', () => {
   it('shows coverage as a percentage and an unknown one as "—", never 0%', () => {
-    expect(coverageText(2 / 3)).toBe('67%')
+    expect(coverageText(2 / 3)).toBe('66%')
     expect(coverageText(0)).toBe('0%')
     expect(coverageText(null)).toBe('—')
   })
 
-  it('never shows 100% while something is still missing', () => {
+  it("rounds down, so it never shows more than the engine computed, and only the engine's 1 is 100%", () => {
     expect(coveragePercent(0.996)).toBe(99)
     expect(coverageText(0.996)).toBe('99%')
     expect(coverageText(1)).toBe('100%')
   })
 
-  it('never shows 100% next to open gaps, even when the engine reports full coverage', () => {
-    expect(coveragePercent(1, 2)).toBe(99)
-    expect(coverageText(1, 2)).toBe('99%')
-    expect(coverageText(1, 0)).toBe('100%')
-    expect(coverageText(1, null)).toBe('100%')
+  it('keeps whole percentages whole despite binary float error', () => {
+    expect(coveragePercent(0.29)).toBe(29)
+    expect(coveragePercent(0.57)).toBe(57)
   })
 
   it('never shows a provider by its id', () => {
@@ -63,9 +61,9 @@ describe('labels', () => {
     expect(providerLabel('acme-siem')).toBe('Outra integração')
   })
 
-  it('names frameworks in plain words, and an unknown one by its id', () => {
+  it('names frameworks in plain words, never by an unknown id', () => {
     expect(frameworkLabel('nis2-qnrcs')).toBe('NIS2 (QNRCS)')
-    expect(frameworkLabel('iso-27001')).toBe('iso-27001')
+    expect(frameworkLabel('iso-27001')).toBe('Outro referencial')
   })
 
   it("prefers the risk's plain sentence", () => {

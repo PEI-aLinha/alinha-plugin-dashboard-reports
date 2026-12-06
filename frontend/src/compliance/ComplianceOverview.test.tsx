@@ -55,7 +55,7 @@ function renderHome(
   const items = typeof status === 'string' ? [assessment(status)] : status.items
   const routes: Answers = {
     '/organization/scope': () => SCOPE,
-    '/assessment/assessments': () => ({ items, page: 0, pageSize: 20, total: items.length }),
+    '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
     [ROADMAP_PATH]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,

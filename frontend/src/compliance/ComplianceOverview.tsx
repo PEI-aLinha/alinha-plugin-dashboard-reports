@@ -115,12 +115,12 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
           <li key={f.framework} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold">{frameworkLabel(f.framework)}</span>
-              <span className="text-lg font-extrabold">{coverageText(coverage, f.openGaps)}</span>
+              <span className="text-lg font-extrabold">{coverageText(coverage)}</span>
             </div>
             {coverage !== null && (
               <div role="progressbar" aria-label={`Cobertura de ${frameworkLabel(f.framework)}`} aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={coveragePercent(coverage, f.openGaps)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
-                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage, f.openGaps)}%` }} />
+                aria-valuenow={coveragePercent(coverage)} className="h-2 overflow-hidden rounded-full bg-paper-deep">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
               </div>
             )}
             <p className="text-sm text-ink-soft">
