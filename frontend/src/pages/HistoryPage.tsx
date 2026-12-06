@@ -1,10 +1,25 @@
 import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
-import { formatDateTime, SYSTEM_NAME, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Button, DataTable, EmptyState, ErrorState, Field, PageHeader, Select, SkeletonRows, TextInput, type ColumnDef } from '@alinha/ui'
+import { formatDateTime, SYSTEM_NAME, SYSTEM_SUBJECT, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
+import { Button, Card, DateInput, EmptyState, ErrorState, Field, HistoryList, PageHeader, Select, SkeletonRows, type HistoryItem } from '@alinha/ui'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
 import { actionLabel, actorLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
+
+/** One audit event as a line of the timeline (dashboard-reports#25): what, who, when, on what, and whether AI wrote it. */
+function timelineItem(event: AuditEventDto, who: string): HistoryItem {
+  const details = [detailsText(event), event.provenance && `Sugerido por IA (${event.provenance.model}).`].filter(Boolean).join(' ')
+  return {
+    id: event.id,
+    actor: { name: who, kind: event.actor === SYSTEM_SUBJECT ? 'system' : 'person' },
+    summary: actionLabel(event.action),
+    details: details || undefined,
+    at: event.occurredAt,
+    when: formatDateTime(event.occurredAt),
+    context: entityLabel(event.entityType),
+    aiGenerated: !!event.provenance,
+  }
+}
 
 const ENTITY_OPTIONS = [
   { value: 'all', label: 'Tudo' },
@@ -59,23 +74,6 @@ export function HistoryPage() {
   }
   const filtered = isFiltered(filters)
 
-  const columns: ColumnDef<AuditEventDto>[] = [
-    {
-      id: 'when',
-      header: 'Quando',
-      accessorKey: 'occurredAt',
-      cell: ({ row }) => <time dateTime={row.original.occurredAt}>{formatDateTime(row.original.occurredAt)}</time>,
-      meta: { width: 170 },
-    },
-    { id: 'who', header: 'Quem', cell: ({ row }) => who(row.original.actor), meta: { width: 190 } },
-    {
-      id: 'what',
-      header: 'O quê',
-      cell: ({ row }) => <WhatCell event={row.original} />,
-    },
-    { id: 'about', header: 'Sobre', cell: ({ row }) => entityLabel(row.original.entityType), meta: { width: 200 } },
-  ]
-
   const data = history.data
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   // When the history gets shorter while a later page is open, go to the last page that still exists. Only on a real
@@ -103,18 +101,16 @@ export function HistoryPage() {
           )}
         </Field>
         <Field label="Desde" optional>
-          {(p) => <TextInput id={p.id} type="date" value={filters.fromDay} max={filters.toDay || undefined} onChange={(e) => change({ fromDay: e.target.value })} />}
+          {(p) => <DateInput id={p.id} value={filters.fromDay} onChange={(day) => change({ fromDay: day })} />}
         </Field>
         <Field label="Até" optional error={badRange ? 'Esta data é anterior à data "Desde".' : undefined}>
           {(p) => (
-            <TextInput
+            <DateInput
               id={p.id}
-              type="date"
               value={filters.toDay}
-              min={filters.fromDay || undefined}
-              aria-describedby={p.describedBy}
+              describedBy={p.describedBy}
               invalid={p.invalid}
-              onChange={(e) => change({ toDay: e.target.value })}
+              onChange={(day) => change({ toDay: day })}
             />
           )}
         </Field>
@@ -126,13 +122,12 @@ export function HistoryPage() {
         <ErrorState error={history.error} onRetry={() => history.refetch()} />
       ) : (
         <div aria-busy={history.isPlaceholderData || undefined} className={history.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-        <DataTable
-          data={data?.items ?? []}
-          columns={columns}
-          getRowId={(e) => e.id}
-          caption="Histórico de alterações, das mais recentes para as mais antigas"
-          renderCard={(e) => <HistoryCard event={e} who={who(e.actor)} />}
-          empty={
+        <Card className="p-0">
+          {data && data.items.length > 0 ? (
+            <div className="px-6 py-5 max-md:px-4">
+              <HistoryList items={data.items.map((e) => timelineItem(e, who(e.actor)))} />
+            </div>
+          ) : (
             <EmptyState className="border-0" icon={<History className="size-5" aria-hidden />} title={filtered ? 'Nenhuma alteração com estes filtros' : 'Ainda não há alterações registadas'}>
               {filtered ? (
                 <Button variant="secondary" size="sm" onClick={() => change(NO_FILTERS)}>
@@ -142,49 +137,25 @@ export function HistoryPage() {
                 'Quando alguém mudar os dados desta organização, a alteração aparece aqui.'
               )}
             </EmptyState>
-          }
-          footer={
-            data && data.total > data.pageSize ? (
-              <nav aria-label="Páginas do histórico" className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <span className="text-[0.8125rem] text-ink-soft" aria-live="polite">
-                  Página {page + 1} de {pages} · {data.total} alterações
-                </span>
-                <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-                    Anterior
-                  </Button>
-                  <Button variant="secondary" size="sm" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>
-                    Seguinte
-                  </Button>
-                </div>
-              </nav>
-            ) : undefined
-          }
-        />
+          )}
+          {data && data.total > data.pageSize && (
+            <nav aria-label="Páginas do histórico" className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-5 py-3">
+              <span className="text-[0.8125rem] text-ink-soft" aria-live="polite">
+                Página {page + 1} de {pages} · {data.total} alterações
+              </span>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+                  Anterior
+                </Button>
+                <Button variant="secondary" size="sm" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>
+                  Seguinte
+                </Button>
+              </div>
+            </nav>
+          )}
+        </Card>
         </div>
       )}
     </>
-  )
-}
-
-function WhatCell({ event }: { event: AuditEventDto }) {
-  const details = detailsText(event)
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="font-semibold">{actionLabel(event.action)}</span>
-      {details && <span className="text-[0.8125rem] text-ink-soft">{details}</span>}
-      {event.provenance && <span className="text-[0.8125rem] text-ink-soft">Conteúdo sugerido por IA ({event.provenance.model}).</span>}
-    </div>
-  )
-}
-
-function HistoryCard({ event, who }: { event: AuditEventDto; who: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <WhatCell event={event} />
-      <span className="text-[0.8125rem] text-muted">
-        {who} · <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time> · {entityLabel(event.entityType)}
-      </span>
-    </div>
   )
 }

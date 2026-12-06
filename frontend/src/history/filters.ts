@@ -6,7 +6,7 @@ export interface HistoryFilters {
   entityType: string
   /** 'all', 'me' (the person signed in) or 'system'. */
   actor: 'all' | 'me' | 'system'
-  /** Calendar days from `<input type="date">` (YYYY-MM-DD), both inclusive. */
+  /** Calendar days from `DateInput` (YYYY-MM-DD, `''` for none), both inclusive. */
   fromDay: string
   toDay: string
 }
@@ -48,7 +48,7 @@ export function historyQuery(f: HistoryFilters, page: number, myId: string | nul
 
 /**
  * Midnight in `TIME_ZONE` of `day` (YYYY-MM-DD) plus `addDays`, as an instant; null when `day` is empty or not a real
- * date. Years are limited to 1000–9999: `<input type="date">` accepts more when typed, and `Date.UTC` reads 0–99 as
+ * date. Years are limited to 1000–9999: a hand-written query string could carry more, and `Date.UTC` reads 0–99 as
  * 1900–1999.
  */
 export function startOfDay(day: string, addDays = 0): Date | null {
