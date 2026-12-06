@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ClientHomePage, ConsultantOverviewPage } from '../pages/DashboardReportsPage'
-import { ROADMAP_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
+import { roadmapPath, ROADMAPS_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
+
+const NIS2_ROADMAP = roadmapPath('nis2-qnrcs')
+const SOC_ROADMAP = roadmapPath('soc-cmm')
 
 afterEach(cleanup)
 
@@ -57,7 +60,8 @@ function renderHome(
     '/organization/scope': () => SCOPE,
     '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
-    [ROADMAP_PATH]: () => ROADMAP,
+    [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }],
+    [NIS2_ROADMAP]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,
     ...answers,
   }
@@ -97,9 +101,10 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(within(coverage).queryByRole('link')).toBeNull()
 
     const deadlines = await card('Próximos prazos')
-    expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos')).toBeTruthy()
+    expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos · NIS2 (QNRCS)')).toBeTruthy()
     const due = await within(deadlines).findAllByRole('listitem')
     expect(due.map((li) => li.textContent)).toEqual([expect.stringContaining('Isolar as cópias')])
+    expect(due[0]!.textContent).toContain('NIS2 (QNRCS)')
 
     const risks = await card('Riscos principais')
     expect(await within(risks).findByText('Um vírus pode parar a produção durante dias.')).toBeTruthy()
@@ -120,7 +125,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     expect(await screen.findByText('A aguardar validação')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
-    expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAP_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
+    expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAPS_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
   })
 
   it('without dashboard:read (an analyst) there is no dashboard', async () => {
@@ -157,7 +162,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
   it('no roadmap yet and a closed register say so, without failing the other cards', async () => {
     renderHome('validated', {
-      [ROADMAP_PATH]: () => { throw new ApiError(404, ROADMAP_PATH, undefined, { code: 'ROADMAP_NOT_FOUND' }) },
+      [ROADMAPS_PATH]: () => [],
       [TOP_RISKS_PATH]: () => { throw new ApiError(409, TOP_RISKS_PATH, undefined, { code: 'ROADMAP_NOT_VALIDATED' }) },
     })
 
@@ -179,7 +184,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
   it('a roadmap or register the role cannot read (403) is not there, not a failure', async () => {
     renderHome('validated', {
-      [ROADMAP_PATH]: () => { throw new ApiError(403, ROADMAP_PATH) },
+      [ROADMAPS_PATH]: () => { throw new ApiError(403, ROADMAPS_PATH) },
       [TOP_RISKS_PATH]: () => { throw new ApiError(403, TOP_RISKS_PATH) },
     })
 
@@ -191,12 +196,51 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('more overdue actions than slots never hide the next deadline', async () => {
     const missed = [1, 2, 3, 4].map((i) => ({ id: `m${i}`, title: `Ação atrasada ${i}`, dueOn: `2020-01-0${i}`, rank: i }))
     renderHome('validated', {
-      [ROADMAP_PATH]: () => ({ actions: [...missed, { id: 'n1', title: 'Rever as permissões de acesso', dueOn: '2099-01-01', rank: 9 }] }),
+      [NIS2_ROADMAP]: () => ({ actions: [...missed, { id: 'n1', title: 'Rever as permissões de acesso', dueOn: '2099-01-01', rank: 9 }] }),
     })
 
     const deadlines = await card('Próximos prazos')
     expect(await within(deadlines).findByText('4 ações com o prazo ultrapassado')).toBeTruthy()
     expect(within(deadlines).getByRole('list', { name: 'Próximos prazos' }).textContent).toContain('Rever as permissões de acesso')
+  })
+
+  it('shows the deadlines of every framework together, each with its framework (one roadmap per framework)', async () => {
+    renderHome('validated', {
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [NIS2_ROADMAP]: () => ({ actions: [{ id: 'n1', title: 'Isolar as cópias de segurança da rede', dueOn: '2099-03-01', rank: 1 }] }),
+      [SOC_ROADMAP]: () => ({ actions: [{ id: 's1', title: 'Definir os casos de uso do SOC', dueOn: '2099-02-01', rank: 1 }] }),
+    })
+
+    const deadlines = await card('Próximos prazos')
+    const due = await within(deadlines).findAllByRole('listitem')
+    expect(due.map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Definir os casos de uso do SOC'),
+      expect.stringContaining('Isolar as cópias'),
+    ])
+    expect(due[0]!.textContent).toContain('Maturidade do SOC (SOC-CMM)')
+    expect(due[1]!.textContent).toContain('NIS2 (QNRCS)')
+  })
+
+  it("a framework's roadmap that fails fails the card, with a retry, and keeps the other cards", async () => {
+    renderHome('validated', {
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [SOC_ROADMAP]: () => { throw new ApiError(500, SOC_ROADMAP) },
+    })
+
+    const deadlines = await card('Próximos prazos')
+    expect(await within(deadlines).findByRole('button', { name: 'Tentar de novo: Próximos prazos' })).toBeTruthy()
+    expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
+  })
+
+  it('a roadmap gone between the list and its read (404) has no deadlines, not a failure', async () => {
+    renderHome('validated', {
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [SOC_ROADMAP]: () => { throw new ApiError(404, SOC_ROADMAP, undefined, { code: 'ROADMAP_NOT_FOUND' }) },
+    })
+
+    const deadlines = await card('Próximos prazos')
+    expect(await within(deadlines).findByText(/Isolar as cópias/)).toBeTruthy()
+    expect(within(deadlines).queryByRole('alert')).toBeNull()
   })
 
   it('a newer draft (a reassessment or another framework) keeps the validated dashboard', async () => {

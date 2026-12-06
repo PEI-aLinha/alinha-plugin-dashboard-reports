@@ -13,8 +13,8 @@ import {
   todayIso,
   UNKNOWN,
   type ClientDashboard,
+  type FrameworkAction,
   type Risk,
-  type RoadmapAction,
 } from './compliance'
 import { useComplianceData } from './useComplianceData'
 
@@ -133,7 +133,8 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
   )
 }
 
-function Deadlines({ actions }: { actions: RoadmapAction[] }) {
+/** Every framework's deadlines together, each one saying its framework (`soc-cmm` deadlines are not NIS2's). */
+function Deadlines({ actions }: { actions: FrameworkAction[] }) {
   const { overdue, upcoming } = deadlines(actions, todayIso())
   if (overdue.length === 0 && upcoming.length === 0) {
     return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
@@ -143,7 +144,7 @@ function Deadlines({ actions }: { actions: RoadmapAction[] }) {
       {overdue.length > 0 && (
         <p className="flex items-center gap-2 text-sm">
           <Badge tone="dark">Em atraso</Badge>
-          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
+          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title} · ${frameworkLabel(overdue[0]!.framework)}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
         </p>
       )}
       {upcoming.length > 0
@@ -151,7 +152,10 @@ function Deadlines({ actions }: { actions: RoadmapAction[] }) {
           <ul className="flex flex-col gap-2.5" aria-label="Próximos prazos">
             {upcoming.map((action) => (
               <li key={action.id} className="flex items-start justify-between gap-3">
-                <span className="min-w-0 text-sm">{action.title}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-sm">{action.title}</span>
+                  <span className="text-[0.8125rem] text-ink-soft">{frameworkLabel(action.framework)}</span>
+                </span>
                 <span className="shrink-0 text-sm font-bold">{formatDate(action.dueOn)}</span>
               </li>
             ))}

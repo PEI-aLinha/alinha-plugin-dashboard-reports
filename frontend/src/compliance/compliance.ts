@@ -3,33 +3,23 @@ import type { components } from '@alinha/api-client'
 export type ClientDashboard = components['schemas']['ClientDashboard']
 export type DashboardFramework = components['schemas']['ClientDashboardFramework']
 export type DashboardEvidence = components['schemas']['ClientDashboardEvidence']
-/**
- * What this page needs of a risk of Risk & Assets' register (`GET /api/risk-assets/risks`). `plainLanguage` comes with
- * alinha#196; until then it is absent and the technical name shows.
- */
-export interface Risk {
-  id: string
-  threat: string
-  plainLanguage?: string | null
-  level: 'low' | 'medium' | 'high'
-}
-
-/**
- * What this page needs of the assessment plugin's roadmap (`GET /api/assessment/roadmap`, alinha#198). Only these
- * fields, so the page keeps working while that contract settles.
- */
-export interface RoadmapAction {
-  id: string
-  title: string
-  dueOn: string | null
-  rank: number
-}
+type Schemas = components['schemas']
+/** What this page reads of a risk of Risk & Assets' register (`GET /api/risk-assets/risks`). */
+export type Risk = Pick<Schemas['Risk'], 'id' | 'threat' | 'plainLanguage' | 'level'>
+/** What this page reads of a roadmap action (`GET /api/assessment/roadmap`). */
+export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'dueOn' | 'rank'>
 export interface Roadmap {
   actions: RoadmapAction[]
 }
+/** One framework's current roadmap (`GET /api/assessment/roadmaps`). */
+export type RoadmapSummary = Pick<Schemas['RoadmapSummary'], 'framework'>
+/** A roadmap action and the framework of its roadmap: the card shows the deadlines of every framework together. */
+export type FrameworkAction = RoadmapAction & { framework: string }
 
 export const SUMMARY_PATH = '/dashboard-reports/summary'
-export const ROADMAP_PATH = '/assessment/roadmap'
+/** One roadmap per framework (assessment#6): the list, then each framework's own roadmap. */
+export const ROADMAPS_PATH = '/assessment/roadmaps'
+export const roadmapPath = (framework: string) => `/assessment/roadmap?framework=${encodeURIComponent(framework)}`
 /** Risk & Assets lists the register highest score first: the first page is the top risks. */
 export const TOP_RISKS = 3
 export const TOP_RISKS_PATH = `/risk-assets/risks?page=0&pageSize=${TOP_RISKS}`
@@ -61,25 +51,25 @@ export function coveragePercent(coverage: number): number {
   return Math.floor(coverage * 100 + 1e-9)
 }
 
-/** `0.666…` → `67%`; unknown → "—". */
+/** `0.666…` → `66%`; unknown → "—". */
 export function coverageText(coverage: number | null | undefined): string {
   return coverage === null || coverage === undefined ? UNKNOWN : `${coveragePercent(coverage)}%`
 }
 
-export interface Deadlines {
+export interface Deadlines<A extends RoadmapAction = RoadmapAction> {
   /** Every action whose deadline has passed, oldest first: they never take the place of the upcoming ones. */
-  overdue: RoadmapAction[]
+  overdue: A[]
   /** The next [count] actions due from [today] on, soonest first (equal dates in roadmap order). */
-  upcoming: RoadmapAction[]
+  upcoming: A[]
 }
 
 /**
  * The roadmap's deadlines as of [today]: the overdue ones apart, so three missed deadlines never hide the one due
  * tomorrow, and the next [count] upcoming ones. Actions without a deadline are left out.
  */
-export function deadlines(actions: readonly RoadmapAction[], today: string, count = NEXT_DEADLINES): Deadlines {
+export function deadlines<A extends RoadmapAction>(actions: readonly A[], today: string, count = NEXT_DEADLINES): Deadlines<A> {
   const dated = actions
-    .filter((a): a is RoadmapAction & { dueOn: string } => a.dueOn !== null)
+    .filter((a): a is A & { dueOn: string } => a.dueOn !== null)
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.rank - b.rank)
   return {
     overdue: dated.filter((a) => a.dueOn < today),
