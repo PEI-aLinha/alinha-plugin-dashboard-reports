@@ -1,5 +1,6 @@
 package pt.alinha.dashboardreports.internal.dashboard
 
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -174,14 +175,23 @@ class ClientDashboardIntegrationTest {
     }
 
     @Test
-    fun `a consultant the directory answers as removed has no name, never the placeholder`() {
+    fun `a consultant the directory answers as removed is no consultant, never the placeholder or the e-mail`() {
         deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
         identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
 
         asResponsible().andExpect {
-            jsonPath("$.consultant.name") { value(null as Any?) }
-            jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
         }
+    }
+
+    @Test
+    fun `a bug while reading the contact propagates (a 500), never a contact read as unavailable`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.contactsBug = true
+
+        // MockMvc rethrows what no handler maps; in the app it is a 500.
+        assertThatThrownBy { asResponsible() }.hasRootCauseInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test

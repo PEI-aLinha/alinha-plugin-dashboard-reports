@@ -77,13 +77,16 @@ class FakeIdentity(private val tenants: TenantContext) : ConsultantContacts, Use
     val names = ConcurrentHashMap<String, String>()
     @Volatile var contactsDown = false
     @Volatile var namesDown = false
+    /** Not an outage: a bug in the reading code, which the dashboard must not hide as "unavailable". */
+    @Volatile var contactsBug = false
 
     fun reset() {
-        emails.clear(); names.clear(); contactsDown = false; namesDown = false
+        emails.clear(); names.clear(); contactsDown = false; namesDown = false; contactsBug = false
     }
 
     override fun consultantEmails(): Map<String, String> {
         if (contactsDown) throw ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE)
+        if (contactsBug) throw IllegalArgumentException("a bug, not an outage")
         return emails[tenants.current().value].orEmpty()
     }
 

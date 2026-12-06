@@ -2,6 +2,8 @@ package pt.alinha.dashboardreports.internal.dashboard
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.web.ErrorResponseException
+import org.springframework.web.client.RestClientException
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
 import pt.alinha.core.tenant.ConsultantContacts
@@ -76,32 +78,39 @@ class ClientDashboardQuery(
      * one in the organization's `ConsultantAssigned` ([firstAssigned]) if still among them, otherwise the lowest
      * `sub`: `ConsultantAssigned` is only ever the first assignment, so it is never read as the current one. Null when
      * [ConsultantContacts] lists nobody, whether nobody holds the organization or the account was disabled or has no
-     * e-mail: a former consultant is never shown as the client's urgent contact.
+     * e-mail, and null when the directory answers that the account is gone ([DisplayNameKind.REMOVED], between the two
+     * reads): a former consultant is never shown as the client's urgent contact.
      *
      * When the identity provider fails, who is assigned now is unknown. An organization that once had a consultant
      * ([firstAssigned]) gets the object with no details, which the page words as "contact unavailable", never as a
-     * named person; one that never had one gets null.
+     * named person; one that never had one gets null. When only the name cannot be read, the e-mail still shows.
+     * Only an identity provider failure is caught ([isIdentityFailure]): any other exception is a bug and answers 500.
      */
     private fun consultant(firstAssigned: String?): ClientDashboardConsultant? {
         val emails = try {
             contacts.consultantEmails()
         } catch (e: RuntimeException) {
+            if (!e.isIdentityFailure()) throw e
             log.warn("Consultant contacts unavailable for the dashboard: {}", e.javaClass.simpleName)
             return firstAssigned?.let { ClientDashboardConsultant(name = null, email = null) }
         }
         if (emails.isEmpty()) return null
         val sub = firstAssigned?.takeIf { it in emails } ?: emails.keys.min()
-        return ClientDashboardConsultant(name = nameOf(sub), email = emails[sub])
+        val name = try {
+            directory.names(listOf(sub))[sub]
+        } catch (e: RuntimeException) {
+            if (!e.isIdentityFailure()) throw e
+            log.warn("Consultant name unavailable for the dashboard: {}", e.javaClass.simpleName)
+            return ClientDashboardConsultant(name = null, email = emails[sub])
+        }
+        if (name?.kind == DisplayNameKind.REMOVED) return null
+        return ClientDashboardConsultant(name = name?.name, email = emails[sub])
     }
 
     /**
-     * The consultant's name; null when the directory answers "Utilizador removido" (the account went away between the
-     * two reads), so that placeholder is never shown as the client's urgent contact.
+     * The identity provider did not answer: its HTTP client failed ([RestClientException]), its time budget ran out or
+     * it is misconfigured ([IllegalStateException]), or the core already turned it into a 503 ([ErrorResponseException]).
      */
-    private fun nameOf(sub: String): String? = try {
-        directory.names(listOf(sub))[sub]?.takeIf { it.kind != DisplayNameKind.REMOVED }?.name
-    } catch (e: RuntimeException) {
-        log.warn("Consultant name unavailable for the dashboard: {}", e.javaClass.simpleName)
-        null
-    }
+    private fun RuntimeException.isIdentityFailure() =
+        this is RestClientException || this is ErrorResponseException || this is IllegalStateException
 }
