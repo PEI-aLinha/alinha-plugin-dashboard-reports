@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
@@ -137,8 +137,9 @@ describe('HistoryPage', () => {
     const spy = renderPage(async () => pageOf([]))
     await screen.findByText('Ainda não há alterações registadas')
 
-    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Desde/ }), { target: { value: '01112026' } })
 
+    expect((screen.getByRole('textbox', { name: /Desde/ }) as HTMLInputElement).value).toBe('01/11/2026')
     await waitFor(() => expect(lastQuery(spy).get('from')).toBe('2026-11-01T00:00:00.000Z'))
     fireEvent.click(await screen.findByRole('button', { name: 'Limpar os filtros' }))
     await waitFor(() => expect(lastQuery(spy).has('from')).toBe(false))
@@ -147,11 +148,11 @@ describe('HistoryPage', () => {
   it('does not ask the server when "until" is before "from", and says why', async () => {
     const spy = renderPage(async () => pageOf([]))
     await screen.findByText('Ainda não há alterações registadas')
-    fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: '2026-11-10' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Desde/ }), { target: { value: '10/11/2026' } })
     await waitFor(() => expect(lastQuery(spy).has('from')).toBe(true))
     const calls = spy.mock.calls.length
 
-    fireEvent.change(screen.getByLabelText(/Até/), { target: { value: '2026-11-09' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Até/ }), { target: { value: '09/11/2026' } })
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByText('Esta data é anterior à data "Desde".')).toBeTruthy()
@@ -263,6 +264,35 @@ describe('HistoryPage', () => {
     renderPage(async () =>
       pageOf([event({ provenance: { model: 'mistral-small', promptVersion: 'v1', sources: [], generatedAt: '2026-11-20T10:00:00Z' } })]),
     )
-    expect(await screen.findAllByText('Conteúdo sugerido por IA (mistral-small).')).not.toHaveLength(0)
+    expect(await screen.findByText('Gerado por IA')).toBeTruthy()
+    expect(screen.getByText('Sugerido por IA (mistral-small).')).toBeTruthy()
+  })
+
+  it('shows the changes as a timeline, newest first, with the date in Portuguese (#25)', async () => {
+    renderPage(async () =>
+      pageOf([
+        event({ actor: 'sub-marta', action: 'organization.updated', entityType: 'organization', occurredAt: '2026-11-20T10:30:00Z' }),
+        event({ action: 'tenant.provisioned', occurredAt: '2026-11-19T09:00:00Z' }),
+      ]),
+    )
+
+    const timeline = await screen.findByRole('list', { name: 'Histórico de alterações' })
+    const [first, second] = within(timeline).getAllByRole('listitem')
+    expect(first.textContent).toContain('Alterou os dados da organização')
+    expect(first.textContent).toContain('Dados da organização')
+    expect(within(first).getByText(/20\/11\/2026/).getAttribute('datetime')).toBe('2026-11-20T10:30:00Z')
+    expect(second.textContent).toContain('Criou a conta da organização')
+    expect(within(second).getByText('Sistema')).toBeTruthy()
+  })
+
+  it('takes the days as dd/mm/aaaa, whatever the browser\'s language (#46)', async () => {
+    renderPage(async () => pageOf([]))
+    await screen.findByText('Ainda não há alterações registadas')
+
+    for (const name of [/Desde/, /Até/]) {
+      const field = screen.getByRole('textbox', { name })
+      expect(field.getAttribute('placeholder')).toBe('dd/mm/aaaa')
+      expect(field.getAttribute('type')).not.toBe('date')
+    }
   })
 })
