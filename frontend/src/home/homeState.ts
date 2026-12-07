@@ -50,6 +50,13 @@ export function homeState(scope: ScopeSummary, assessments: readonly AssessmentI
   }
 }
 
+/**
+ * Whether any framework has a validated assessment. A newer draft (a reassessment, or another framework) does not
+ * undo it: the validated results and roadmap still stand while the new one is answered.
+ */
+export const anyValidated = (assessments: readonly AssessmentItem[]): boolean =>
+  assessments.some((a) => a.status === 'validated')
+
 export const NIS2_LABEL: Record<Nis2Classification, string> = {
   essential: 'Entidade essencial',
   important: 'Entidade importante',

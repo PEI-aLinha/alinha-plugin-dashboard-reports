@@ -14,18 +14,17 @@ import { TraceabilityPage } from './traceability/TraceabilityPage'
  * User-visible text (title, label) is in European Portuguese, plain language
  * (UI requirement in the technical report). Paths are in English.
  *
- * Every entry names the permission that opens it (alinha#209). This plugin grants no client role anything, so the
- * client home uses `organization:edit`: it shows the organization's overall results, which belong to the Designated
- * Officer and not to an analyst (least privilege, docs/rbac.md). It borrows the organization plugin's grant until
- * the dashboard has a permission of its own (TODO alinha#223). The consultant's overview of one client uses
- * `portfolio:read`, the consultant's own permission for their clients.
+ * Every entry names the permission that opens it (alinha#209). The client home uses the plugin's own
+ * `dashboard:read` (#4): it shows the organization's overall results, which belong to the Designated Officer and
+ * not to an analyst (least privilege, docs/rbac.md). The consultant's overview of one client uses `portfolio:read`,
+ * the consultant's own permission for their clients.
  */
 export default definePlugin({
   id: 'dashboard-reports',
   name: 'Dashboard & Reports',
   routes: {
     client: [
-      { path: 'dashboard', handle: { title: 'Início', resource: 'organization', action: 'edit' }, Component: ClientHomePage },
+      { path: 'dashboard', handle: { title: 'Início', resource: 'dashboard', action: 'read' }, Component: ClientHomePage },
     ],
     // Portfolio dashboard (#3): every client of the consultant.
     portfolio: [
@@ -40,7 +39,7 @@ export default definePlugin({
     ],
   },
   nav: [
-    { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'organization', action: 'edit', order: 10, mobileOrder: 10 },
+    { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'dashboard', action: 'read', order: 10, mobileOrder: 10 },
     { label: 'Visão geral', path: 'dashboard', area: 'consultant', icon: LayoutDashboard, resource: 'portfolio', order: 10 },
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },
     { label: 'Histórico', path: 'history', area: 'consultant', icon: History, resource: 'audit', order: 900 },

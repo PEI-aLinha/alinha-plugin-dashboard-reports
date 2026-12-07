@@ -53,7 +53,7 @@ function renderAt(
 
 const answering = (scopeBody: unknown, items: unknown[]) => async (path: string) => {
   if (path === '/organization/scope') return scopeBody
-  if (path === '/assessment/assessments') return { items, page: 0, pageSize: 20, total: items.length }
+  if (path === '/assessment/assessments?page=0&pageSize=100') return { items, page: 0, pageSize: 20, total: items.length }
   throw new Error(`unexpected ${path}`)
 }
 
@@ -88,9 +88,9 @@ describe('ClientHomePage (dashboard-reports#22)', () => {
     expect(screen.getByText('Oficial (CNCS)')).toBeTruthy()
   })
 
-  it('a submitted assessment waits for the consultant, with nothing to click', async () => {
+  it('a submitted assessment waits for validation, with nothing to click', async () => {
     renderAt('client', answering(scope(true), [assessment('evaluated')]))
-    expect(await screen.findByRole('heading', { name: 'A aguardar o seu consultor' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'A aguardar validação' })).toBeTruthy()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
@@ -102,7 +102,7 @@ describe('ClientHomePage (dashboard-reports#22)', () => {
   it('someone who cannot read the assessment is sent to their tasks, without asking for it', async () => {
     const host = renderAt('client', answering(scope(true), []), (resource) => resource !== 'assessment')
     expect((await screen.findByRole('link', { name: /Ver as minhas tarefas/ })).getAttribute('href')).toBe('/org/acme/tasks')
-    expect((host.api as ReturnType<typeof vi.fn>).mock.calls.map(([p]) => p)).not.toContain('/assessment/assessments')
+    expect((host.api as ReturnType<typeof vi.fn>).mock.calls.map(([p]) => p)).not.toContain('/assessment/assessments?page=0&pageSize=100')
   })
 
   it('shows an error with a retry when the scope does not load', async () => {

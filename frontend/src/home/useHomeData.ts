@@ -1,6 +1,6 @@
 import type { components } from '@alinha/api-client'
 import { ApiError, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { homeState, type AssessmentItem, type HomeState, type ScopeSummary } from './homeState'
+import { anyValidated, homeState, type AssessmentItem, type HomeState, type ScopeSummary } from './homeState'
 
 type OrganizationScopeDto = components['schemas']['OrganizationScope']
 
@@ -14,7 +14,12 @@ export interface HomeData {
   scope: ScopeSummary | null
   /** Null when the person cannot read the assessment (e.g. an analyst): the home then skips that step. */
   state: HomeState | null
+  /** Some framework has a validated assessment, even if a newer one is in progress (the dashboard, #4). */
+  validated: boolean
 }
+
+/** The contract's largest page of assessments. */
+const ASSESSMENTS_PAGE = 100
 
 /**
  * The scope and the assessments of the current organization, from the organization and assessment plugins' APIs
@@ -27,7 +32,8 @@ export function useHomeData(): HomeData {
   const scope = useApiQuery<OrganizationScopeDto>(['dashboard-reports', 'home', 'scope'], '/organization/scope')
   const assessments = useApiQuery<{ items: AssessmentItem[] }>(
     ['dashboard-reports', 'home', 'assessments'],
-    '/assessment/assessments',
+    // The largest page: an organization has a handful of assessments (one open per framework), far under 100.
+    `/assessment/assessments?page=0&pageSize=${ASSESSMENTS_PAGE}`,
     { enabled: canReadAssessment },
   )
 
@@ -49,5 +55,6 @@ export function useHomeData(): HomeData {
     },
     scope: summary,
     state: summary && canReadAssessment && assessments.data ? homeState(summary, assessments.data.items) : null,
+    validated: canReadAssessment && !!assessments.data && anyValidated(assessments.data.items),
   }
 }
