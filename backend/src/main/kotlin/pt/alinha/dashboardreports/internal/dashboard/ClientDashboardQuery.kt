@@ -38,13 +38,21 @@ data class ClientDashboardEvidence(
     val lastCollectedAt: Instant,
 )
 
-/** Both null when the identity provider did not answer: "assigned, details unavailable", never "nobody". */
-data class ClientDashboardConsultant(val name: String?, val email: String?)
+/**
+ * All null when the identity provider did not answer: "assigned, details unavailable", never "nobody".
+ * [emergencyPhone] is also null when the account has none (FR34).
+ */
+data class ClientDashboardConsultant(val name: String?, val email: String?, val emergencyPhone: String?) {
+    override fun toString(): String =
+        "ClientDashboardConsultant(name=${name?.let { "***" }}, email=${email?.let { "***" }}, " +
+            "emergencyPhone=${emergencyPhone?.let { "***" }})"
+}
 
 /**
  * The current organization's compliance dashboard (#4, FR27, US25). Frameworks and evidence come from the read
  * models (#2), as the Compliance Engine and the providers produced them: nothing is computed here (NFR05). The
- * consultant is read from the core on every call and never stored: their e-mail and name are personal data.
+ * consultant is read from the core on every call and never stored: their name, e-mail and emergency phone are personal
+ * data.
  */
 @Component
 class ClientDashboardQuery(
@@ -83,28 +91,30 @@ class ClientDashboardQuery(
      *
      * When the identity provider fails, who is assigned now is unknown. An organization that once had a consultant
      * ([firstAssigned]) gets the object with no details, which the page words as "contact unavailable", never as a
-     * named person; one that never had one gets null. When only the name cannot be read, the e-mail still shows.
+     * named person; one that never had one gets null. When only the name cannot be read, the e-mail and phone still
+     * show. The emergency phone (FR34) is null when the account has none.
      * Only an identity provider failure is caught ([isIdentityFailure]): any other exception is a bug and answers 500.
      */
     private fun consultant(firstAssigned: String?): ClientDashboardConsultant? {
-        val emails = try {
-            contacts.consultantEmails()
+        // Only consultants with an e-mail, as before FR34: one without is not a contact the client can write to.
+        val reachable = try {
+            contacts.consultants().filter { it.email != null }.associateBy { it.subject }
         } catch (e: RuntimeException) {
             if (!e.isIdentityFailure()) throw e
             log.warn("Consultant contacts unavailable for the dashboard: {}", e.javaClass.simpleName)
-            return firstAssigned?.let { ClientDashboardConsultant(name = null, email = null) }
+            return firstAssigned?.let { ClientDashboardConsultant(name = null, email = null, emergencyPhone = null) }
         }
-        if (emails.isEmpty()) return null
-        val sub = firstAssigned?.takeIf { it in emails } ?: emails.keys.min()
+        if (reachable.isEmpty()) return null
+        val contact = reachable.getValue(firstAssigned?.takeIf { it in reachable } ?: reachable.keys.min())
         val name = try {
-            directory.names(listOf(sub))[sub]
+            directory.names(listOf(contact.subject))[contact.subject]
         } catch (e: RuntimeException) {
             if (!e.isIdentityFailure()) throw e
             log.warn("Consultant name unavailable for the dashboard: {}", e.javaClass.simpleName)
-            return ClientDashboardConsultant(name = null, email = emails[sub])
+            return ClientDashboardConsultant(name = null, email = contact.email, emergencyPhone = contact.emergencyPhone)
         }
         if (name?.kind == DisplayNameKind.REMOVED) return null
-        return ClientDashboardConsultant(name = name?.name, email = emails[sub])
+        return ClientDashboardConsultant(name = name?.name, email = contact.email, emergencyPhone = contact.emergencyPhone)
     }
 
     /**

@@ -30,7 +30,7 @@ const DASHBOARD: ClientDashboard = {
     { provider: 'code-repository', satisfied: 4, notSatisfied: 1, lastCollectedAt: '2026-12-01T08:00:00Z' },
     { provider: 'external-surface', satisfied: 3, notSatisfied: 0, lastCollectedAt: '2026-12-02T08:00:00Z' },
   ],
-  consultant: { name: 'Marta Sousa', email: 'marta@alinha.pt' },
+  consultant: { name: 'Marta Sousa', email: 'marta@alinha.pt', emergencyPhone: '+351912345678' },
 }
 
 const ROADMAP = {
@@ -120,6 +120,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     const consultant = await card('Contacto para urgências')
     expect(within(consultant).getByText('Marta Sousa')).toBeTruthy()
     expect(within(consultant).getByRole('link', { name: 'marta@alinha.pt' }).getAttribute('href')).toBe('mailto:marta@alinha.pt')
+    expect(within(consultant).getByRole('link', { name: '+351912345678' }).getAttribute('href')).toBe('tel:+351912345678')
   })
 
   it('before validation shows no dashboard and asks for none of its data', async () => {
@@ -143,7 +144,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
       [SUMMARY_PATH]: () => ({
         ...DASHBOARD,
         frameworks: [{ ...DASHBOARD.frameworks[0], coverage: null, openGaps: null }],
-        consultant: { name: 'Marta Sousa', email: null },
+        consultant: { name: 'Marta Sousa', email: null, emergencyPhone: null },
       }),
     })
 
@@ -154,12 +155,20 @@ describe('the compliance dashboard on the client home (#4)', () => {
   })
 
   it('when the identity provider did not answer, the contact is unavailable and no one is named', async () => {
-    renderHome('validated', { [SUMMARY_PATH]: () => ({ ...DASHBOARD, consultant: { name: null, email: null } }) })
+    renderHome('validated', { [SUMMARY_PATH]: () => ({ ...DASHBOARD, consultant: { name: null, email: null, emergencyPhone: null } }) })
 
     const contact = await card('Contacto para urgências')
     expect(await within(contact).findByText('Não foi possível obter o contacto neste momento. Tente de novo mais tarde.')).toBeTruthy()
     expect(within(contact).queryByText('Nome por indicar')).toBeNull()
     expect(within(contact).queryByRole('link')).toBeNull()
+  })
+
+  it('a consultant without an emergency phone shows the e-mail only (FR34)', async () => {
+    renderHome('validated', { [SUMMARY_PATH]: () => ({ ...DASHBOARD, consultant: { ...DASHBOARD.consultant!, emergencyPhone: null } }) })
+
+    const contact = await card('Contacto para urgências')
+    expect(await within(contact).findByRole('link', { name: 'marta@alinha.pt' })).toBeTruthy()
+    expect(within(contact).queryByText(/Telefone de emergência/)).toBeNull()
   })
 
   it('no roadmap yet and a closed register say so, without failing the other cards', async () => {

@@ -147,14 +147,41 @@ class ClientDashboardIntegrationTest {
     }
 
     @Test
-    fun `the consultant currently assigned, with name and work e-mail`() {
+    fun `the consultant currently assigned, with name, work e-mail and emergency phone`() {
         deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
         identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+        identity.phones["sub-ana"] = "+351912345678"
         identity.names["sub-ana"] = "Ana Sousa"
 
         asResponsible().andExpect {
             jsonPath("$.consultant.name") { value("Ana Sousa") }
             jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+            jsonPath("$.consultant.emergencyPhone") { value("+351912345678") }
+        }
+    }
+
+    @Test
+    fun `a consultant without an emergency phone still shows, with the phone null (FR34)`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+        identity.names["sub-ana"] = "Ana Sousa"
+
+        asResponsible().andExpect {
+            jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+            jsonPath("$.consultant.emergencyPhone") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `a consultant without an e-mail is no contact, even with an emergency phone`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.withoutEmail[client.value] = setOf("sub-ana")
+        identity.phones["sub-ana"] = "+351912345678"
+        identity.names["sub-ana"] = "Ana Sousa"
+
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
         }
     }
 
@@ -211,6 +238,7 @@ class ClientDashboardIntegrationTest {
         val nis2 = UUID.randomUUID()
         deliver(client, evaluated(nis2), validated(nis2, T0.plusSeconds(60)), ConsultantWasAssigned(client, "sub-ana", T0))
         identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+        identity.phones["sub-ana"] = "+351912345678"
 
         identity.contactsDown = true
         asResponsible().andExpect {
@@ -218,6 +246,7 @@ class ClientDashboardIntegrationTest {
             jsonPath("$.frameworks.length()") { value(1) }
             jsonPath("$.consultant.name") { value(null as Any?) }
             jsonPath("$.consultant.email") { value(null as Any?) }
+            jsonPath("$.consultant.emergencyPhone") { value(null as Any?) }
         }
 
         identity.contactsDown = false
@@ -226,6 +255,7 @@ class ClientDashboardIntegrationTest {
             status { isOk() }
             jsonPath("$.consultant.name") { value(null as Any?) }
             jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+            jsonPath("$.consultant.emergencyPhone") { value("+351912345678") }
         }
     }
 

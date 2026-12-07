@@ -19,6 +19,7 @@ import pt.alinha.core.identity.DisplayName
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
 import pt.alinha.core.registry.PluginRegistry
+import pt.alinha.core.tenant.ConsultantContact
 import pt.alinha.core.tenant.ConsultantContacts
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
@@ -70,10 +71,13 @@ class DashboardTestApplication {
 
 /**
  * The core's [ConsultantContacts] and [UserDirectory] over one in-memory identity provider: e-mails per tenant (the
- * consultants holding it), names per `sub`. [down] makes both fail as the real ones do (503 `IDENTITY_UNAVAILABLE`).
+ * consultants holding it), consultants without an e-mail per tenant, emergency phones and names per `sub`.
+ * [contactsDown] and [namesDown] make them fail as the real ones do (503 `IDENTITY_UNAVAILABLE`).
  */
 class FakeIdentity(private val tenants: TenantContext) : ConsultantContacts, UserDirectory {
     val emails = ConcurrentHashMap<UUID, Map<String, String>>()
+    val withoutEmail = ConcurrentHashMap<UUID, Set<String>>()
+    val phones = ConcurrentHashMap<String, String>()
     val names = ConcurrentHashMap<String, String>()
     @Volatile var contactsDown = false
     @Volatile var namesDown = false
@@ -81,13 +85,20 @@ class FakeIdentity(private val tenants: TenantContext) : ConsultantContacts, Use
     @Volatile var contactsBug = false
 
     fun reset() {
-        emails.clear(); names.clear(); contactsDown = false; namesDown = false; contactsBug = false
+        emails.clear(); withoutEmail.clear(); phones.clear(); names.clear()
+        contactsDown = false; namesDown = false; contactsBug = false
     }
 
     override fun consultantEmails(): Map<String, String> {
         if (contactsDown) throw ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE)
         if (contactsBug) throw IllegalArgumentException("a bug, not an outage")
         return emails[tenants.current().value].orEmpty()
+    }
+
+    override fun consultants(): List<ConsultantContact> {
+        val tenant = tenants.current().value
+        val withEmail = consultantEmails().map { (sub, email) -> ConsultantContact(sub, email, phones[sub]) }
+        return withEmail + withoutEmail[tenant].orEmpty().map { ConsultantContact(it, null, phones[it]) }
     }
 
     override fun names(subjects: Collection<String>): Map<String, DisplayName> {

@@ -14,11 +14,13 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/4-emergency-phone
     with:
       plugin-path: plugins/feature/dashboard-reports
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
+      # Coordinated change with alinha feat/4-emergency-phone (emergencyPhone in the contract): back to main before merging.
+      main-ref: feat/4-emergency-phone
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
