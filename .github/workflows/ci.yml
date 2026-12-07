@@ -14,13 +14,11 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/4-client-dashboard
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/dashboard-reports
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
-      # Coordinated change with alinha (client dashboard contract, #4): back to main before merging.
-      main-ref: feat/4-client-dashboard
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
