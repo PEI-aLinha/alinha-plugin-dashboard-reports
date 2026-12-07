@@ -16,7 +16,7 @@ import {
   type FrameworkAction,
   type Risk,
 } from './compliance'
-import { useComplianceData } from './useComplianceData'
+import { useComplianceData, type Audience } from './useComplianceData'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -30,8 +30,8 @@ const linkClass = 'text-sm font-bold text-brand hover:underline'
  * card loads on its own, so a source that fails or is not granted never hides the others. The figures are the
  * Compliance Engine's and the read models' (NFR05): nothing is computed here.
  */
-export function ComplianceOverview({ audience = 'client' }: { audience?: 'client' | 'consultant' }) {
-  const { summary, roadmap, risks } = useComplianceData()
+export function ComplianceOverview({ audience = 'client' }: { audience?: Audience }) {
+  const { summary, roadmap, risks } = useComplianceData(audience)
   return (
     <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
       <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
@@ -47,7 +47,7 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: 'client
           missing="Os riscos aparecem depois de a avaliação ser validada.">
           {(r) => <TopRisks risks={r.items} />}
         </Widget>
-        <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Evidências técnicas" state={summary}>
+        <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Verificações automáticas" state={summary}>
           {(d) => <Evidence dashboard={d} />}
         </Widget>
         {audience === 'client' && (
@@ -133,7 +133,7 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
   )
 }
 
-/** Every framework's deadlines together, each one saying its framework (`soc-cmm` deadlines are not NIS2's). */
+/** Every framework's deadlines together, each one with its framework's title (`soc-cmm` deadlines are not NIS2's). */
 function Deadlines({ actions }: { actions: FrameworkAction[] }) {
   const { overdue, upcoming } = deadlines(actions, todayIso())
   if (overdue.length === 0 && upcoming.length === 0) {
@@ -144,7 +144,7 @@ function Deadlines({ actions }: { actions: FrameworkAction[] }) {
       {overdue.length > 0 && (
         <p className="flex items-center gap-2 text-sm">
           <Badge tone="dark">Em atraso</Badge>
-          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title} · ${frameworkLabel(overdue[0]!.framework)}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
+          <span>{overdue.length === 1 ? `1 ação: ${overdue[0]!.title} · ${overdue[0]!.frameworkTitle}` : `${overdue.length} ações com o prazo ultrapassado`}</span>
         </p>
       )}
       {upcoming.length > 0
@@ -154,7 +154,7 @@ function Deadlines({ actions }: { actions: FrameworkAction[] }) {
               <li key={action.id} className="flex items-start justify-between gap-3">
                 <span className="flex min-w-0 flex-col">
                   <span className="text-sm">{action.title}</span>
-                  <span className="text-[0.8125rem] text-ink-soft">{frameworkLabel(action.framework)}</span>
+                  <span className="text-[0.8125rem] text-ink-soft">{action.frameworkTitle}</span>
                 </span>
                 <span className="shrink-0 text-sm font-bold">{formatDate(action.dueOn)}</span>
               </li>
@@ -191,7 +191,7 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
     )
   }
   return (
-    <ul className="flex flex-col gap-3" aria-label="Evidências técnicas">
+    <ul className="flex flex-col gap-3" aria-label="Verificações automáticas">
       {dashboard.evidence.map((e) => (
         <li key={e.provider} className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">

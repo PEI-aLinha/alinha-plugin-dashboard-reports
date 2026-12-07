@@ -1,4 +1,5 @@
 import type { components } from '@alinha/api-client'
+import { TIME_ZONE } from '@alinha/plugin-sdk'
 
 export type ClientDashboard = components['schemas']['ClientDashboard']
 export type DashboardFramework = components['schemas']['ClientDashboardFramework']
@@ -11,10 +12,10 @@ export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'due
 export interface Roadmap {
   actions: RoadmapAction[]
 }
-/** One framework's current roadmap (`GET /api/assessment/roadmaps`). */
-export type RoadmapSummary = Pick<Schemas['RoadmapSummary'], 'framework'>
-/** A roadmap action and the framework of its roadmap: the card shows the deadlines of every framework together. */
-export type FrameworkAction = RoadmapAction & { framework: string }
+/** One framework's current roadmap (`GET /api/assessment/roadmaps`), with the catalogue's own title (RNF18). */
+export type RoadmapSummary = Pick<Schemas['RoadmapSummary'], 'framework' | 'frameworkTitle' | 'validated'>
+/** A roadmap action and its roadmap's framework title: the card shows the deadlines of every framework together. */
+export type FrameworkAction = RoadmapAction & { frameworkTitle: string }
 
 export const SUMMARY_PATH = '/dashboard-reports/summary'
 /** One roadmap per framework (assessment#6): the list, then each framework's own roadmap. */
@@ -80,10 +81,12 @@ export function deadlines<A extends RoadmapAction>(actions: readonly A[], today:
 /** What the client reads as the risk's name: the plain sentence when the consultant wrote one. */
 export const riskTitle = (risk: Pick<Risk, 'threat' | 'plainLanguage'>): string => risk.plainLanguage?.trim() || risk.threat
 
-/** The platform's time zone: deadlines are Portuguese dates, whatever the browser's clock says. */
-const TIME_ZONE = 'Europe/Lisbon'
-
-/** Today as `yyyy-MM-dd` in Lisbon, to compare with `dueOn`. */
+/**
+ * Today as `yyyy-MM-dd` in the platform's time zone (deadlines are Portuguese dates, whatever the browser's clock
+ * says), to compare with `dueOn`. Built from the parts, not from a locale's date format, which browsers have changed.
+ */
 export function todayIso(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const parts = new Intl.DateTimeFormat('en', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')}`
 }

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ClientHomePage, ConsultantOverviewPage } from '../pages/DashboardReportsPage'
 import { roadmapPath, ROADMAPS_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
 
+const NIS2 = { framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }
+const SOC = { framework: 'soc-cmm', frameworkTitle: 'Maturidade do SOC (SOC-CMM)', validated: true }
 const NIS2_ROADMAP = roadmapPath('nis2-qnrcs')
 const SOC_ROADMAP = roadmapPath('soc-cmm')
 
@@ -60,7 +62,7 @@ function renderHome(
     '/organization/scope': () => SCOPE,
     '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
-    [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }],
+    [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }],
     [NIS2_ROADMAP]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,
     ...answers,
@@ -110,7 +112,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(risks).findByText('Um vírus pode parar a produção durante dias.')).toBeTruthy()
     expect(within(risks).getByText('Phishing')).toBeTruthy()
 
-    const evidence = await card('Evidências técnicas')
+    const evidence = await card('Verificações automáticas')
     expect(within(evidence).getByText('Repositório de código')).toBeTruthy()
     expect(within(evidence).getByText('1 com falhas')).toBeTruthy()
     expect(within(evidence).getByText('Tudo em ordem')).toBeTruthy()
@@ -178,7 +180,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(coverage).findByText('Não foi possível carregar estes dados.')).toBeTruthy()
     expect(within(coverage).getByRole('button', { name: 'Tentar de novo: Cobertura por regulamento' })).toBeTruthy()
     // The three summary cards fail together; each retry says which card it is for.
-    expect(within(await card('Evidências técnicas')).getByRole('button', { name: 'Tentar de novo: Evidências técnicas' })).toBeTruthy()
+    expect(within(await card('Verificações automáticas')).getByRole('button', { name: 'Tentar de novo: Verificações automáticas' })).toBeTruthy()
     expect(await within(await card('Riscos principais')).findByText('Phishing')).toBeTruthy()
   })
 
@@ -206,7 +208,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
   it('shows the deadlines of every framework together, each with its framework (one roadmap per framework)', async () => {
     renderHome('validated', {
-      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }, { framework: 'soc-cmm', frameworkTitle: 'Maturidade do SOC (SOC-CMM)', validated: true }],
       [NIS2_ROADMAP]: () => ({ actions: [{ id: 'n1', title: 'Isolar as cópias de segurança da rede', dueOn: '2099-03-01', rank: 1 }] }),
       [SOC_ROADMAP]: () => ({ actions: [{ id: 's1', title: 'Definir os casos de uso do SOC', dueOn: '2099-02-01', rank: 1 }] }),
     })
@@ -223,7 +225,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
   it("a framework's roadmap that fails fails the card, with a retry, and keeps the other cards", async () => {
     renderHome('validated', {
-      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }, { framework: 'soc-cmm', frameworkTitle: 'Maturidade do SOC (SOC-CMM)', validated: true }],
       [SOC_ROADMAP]: () => { throw new ApiError(500, SOC_ROADMAP) },
     })
 
@@ -234,13 +236,52 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
   it('a roadmap gone between the list and its read (404) has no deadlines, not a failure', async () => {
     renderHome('validated', {
-      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs' }, { framework: 'soc-cmm' }],
+      [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }, { framework: 'soc-cmm', frameworkTitle: 'Maturidade do SOC (SOC-CMM)', validated: true }],
       [SOC_ROADMAP]: () => { throw new ApiError(404, SOC_ROADMAP, undefined, { code: 'ROADMAP_NOT_FOUND' }) },
     })
 
     const deadlines = await card('Próximos prazos')
     expect(await within(deadlines).findByText(/Isolar as cópias/)).toBeTruthy()
     expect(within(deadlines).queryByRole('alert')).toBeNull()
+  })
+
+  it('the client only gets the deadlines of validated roadmaps; the consultant gets every one', async () => {
+    const answers = {
+      [ROADMAPS_PATH]: () => [NIS2, { ...SOC, validated: false }],
+      [SOC_ROADMAP]: () => ({ actions: [{ id: 's1', title: 'Definir os casos de uso do SOC', dueOn: '2099-02-01', rank: 1 }] }),
+    }
+    const api = renderHome('validated', answers)
+
+    const deadlines = await card('Próximos prazos')
+    expect(await within(deadlines).findByText(/Isolar as cópias/)).toBeTruthy()
+    expect(within(deadlines).queryByText(/Definir os casos de uso do SOC/)).toBeNull()
+    expect(asked(api, SOC_ROADMAP)).toBe(false)
+
+    cleanup()
+    renderHome('validated', answers, () => true, 'consultant')
+    expect(await within(await card('Próximos prazos')).findByText(/Definir os casos de uso do SOC/)).toBeTruthy()
+  })
+
+  it('with no validated roadmap yet the client reads that the deadlines are not there yet', async () => {
+    renderHome('validated', { [ROADMAPS_PATH]: () => [{ ...NIS2, validated: false }] })
+
+    expect(await within(await card('Próximos prazos')).findByText('Os prazos do plano de ação ainda não aparecem aqui.')).toBeTruthy()
+  })
+
+  it('when the list of roadmaps fails, the card offers to try again and then shows the deadlines', async () => {
+    let fail = true
+    renderHome('validated', {
+      [ROADMAPS_PATH]: () => {
+        if (fail) throw new ApiError(500, ROADMAPS_PATH)
+        return [NIS2]
+      },
+    })
+
+    const deadlines = await card('Próximos prazos')
+    const retry = await within(deadlines).findByRole('button', { name: 'Tentar de novo: Próximos prazos' })
+    fail = false
+    fireEvent.click(retry)
+    expect(await within(await card('Próximos prazos')).findByText(/Isolar as cópias/)).toBeTruthy()
   })
 
   it('a newer draft (a reassessment or another framework) keeps the validated dashboard', async () => {
@@ -270,7 +311,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     renderHome('validated', { [SUMMARY_PATH]: () => ({ frameworks: [], evidence: [], consultant: null }) })
 
     expect(await within(await card('Cobertura por regulamento')).findByText('Aparece depois de a primeira avaliação ser validada.')).toBeTruthy()
-    expect(within(await card('Evidências técnicas')).getByRole('link', { name: 'Ver integrações' })).toBeTruthy()
+    expect(within(await card('Verificações automáticas')).getByRole('link', { name: 'Ver integrações' })).toBeTruthy()
     expect(within(await card('Contacto para urgências')).getByText('Ainda não há um contacto disponível para a sua organização.')).toBeTruthy()
   })
 })
