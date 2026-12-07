@@ -39,7 +39,7 @@ export default definePlugin({
     ],
   },
   nav: [
-    { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'dashboard', action: 'read', order: 10 },
+    { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'dashboard', action: 'read', order: 10, mobileOrder: 10 },
     { label: 'Visão geral', path: 'dashboard', area: 'consultant', icon: LayoutDashboard, resource: 'portfolio', order: 10 },
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },
     { label: 'Histórico', path: 'history', area: 'consultant', icon: History, resource: 'audit', order: 900 },

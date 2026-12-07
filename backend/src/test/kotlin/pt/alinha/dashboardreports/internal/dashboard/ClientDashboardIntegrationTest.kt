@@ -1,0 +1,261 @@
+package pt.alinha.dashboardreports.internal.dashboard
+
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.core.tenant.TenantContext
+import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
+import pt.alinha.dashboardreports.internal.readmodel.ConsultantWasAssigned
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasCollected
+import pt.alinha.dashboardreports.internal.readmodel.ProjectionEvent
+import pt.alinha.dashboardreports.internal.readmodel.ReadModelDatabase
+import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
+import pt.alinha.dashboardreports.internal.readmodel.RoadmapWasValidated
+import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceOutcome.NOT_SATISFIED
+import pt.alinha.pluginapi.EvidenceOutcome.SATISFIED
+import pt.alinha.pluginapi.EvidenceStrength
+import pt.alinha.pluginapi.TenantId
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.Executors
+
+private const val SUMMARY = "/api/dashboard-reports/summary"
+private val T0: Instant = Instant.parse("2026-11-20T10:00:00Z")
+
+/** dashboard-reports#4: `GET /api/dashboard-reports/summary` as the contract (`getDashboardSummary`) describes it. */
+@SpringBootTest(classes = [DashboardTestApplication::class])
+@AutoConfigureMockMvc
+class ClientDashboardIntegrationTest {
+    companion object {
+        @DynamicPropertySource
+        @JvmStatic
+        fun properties(registry: DynamicPropertyRegistry) {
+            ReadModelDatabase.register(registry)
+            registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri") { "https://keycloak.test/realms/alinha" }
+            registry.add("spring.security.oauth2.resourceserver.jwt.audiences") { "alinha-api" }
+        }
+    }
+
+    @Autowired private lateinit var mvc: MockMvc
+    @Autowired private lateinit var projector: ReadModelProjector
+    @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var tx: TransactionTemplate
+    @Autowired private lateinit var identity: FakeIdentity
+
+    private val client = TenantId(UUID.randomUUID())
+    private val other = TenantId(UUID.randomUUID())
+
+    @BeforeEach
+    fun resetIdentity() = identity.reset()
+
+    /** As the listeners do, on another thread: the event's tenant, then a transaction. */
+    private fun deliver(tenant: TenantId, vararg events: ProjectionEvent) = Executors.newSingleThreadExecutor().use { thread ->
+        thread.submit { tenants.runAs(tenant) { tx.executeWithoutResult { events.forEach(projector::apply) } } }.get()
+    }
+
+    private fun evaluated(
+        assessment: UUID, framework: String = "nis2-qnrcs", at: Instant = T0, tenant: TenantId = client,
+        coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1",
+    ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine)
+
+    private fun validated(assessment: UUID, at: Instant, tenant: TenantId = client) = RoadmapWasValidated(tenant, assessment, at)
+
+    private fun collected(provider: String, outcome: EvidenceOutcome, at: Instant, tenant: TenantId = client) =
+        EvidenceWasCollected(tenant, provider, UUID.randomUUID(), setOf("PR.SP-4-S"), outcome, EvidenceStrength.TECHNICALLY_VERIFIED, at)
+
+    private fun asResponsible(tenant: TenantId = client): ResultActionsDsl = mvc.get(SUMMARY) {
+        header("Authorization", "Bearer responsible.r-${UUID.randomUUID()}.${tenant.value}")
+    }
+
+    @Test
+    fun `each framework shows its latest validated evaluation, with the engine's figures, never one under review`() {
+        // Arrange: NIS2 validated, then reassessed (not validated yet); SOC-CMM evaluated only.
+        val nis2 = UUID.randomUUID()
+        val reassessment = UUID.randomUUID()
+        deliver(
+            client,
+            evaluated(nis2, at = T0, coverage = 0.6, gaps = 4),
+            validated(nis2, T0.plusSeconds(3600)),
+            evaluated(reassessment, at = T0.plusSeconds(7200), coverage = 0.9, gaps = 1),
+            evaluated(UUID.randomUUID(), framework = "soc-cmm", at = T0),
+        )
+
+        // Act + Assert
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks.length()") { value(1) }
+            jsonPath("$.frameworks[0].framework") { value("nis2-qnrcs") }
+            jsonPath("$.frameworks[0].assessmentId") { value(nis2.toString()) }
+            jsonPath("$.frameworks[0].catalogueVersion") { value(1) }
+            jsonPath("$.frameworks[0].coverage") { value(0.6) }
+            jsonPath("$.frameworks[0].openGaps") { value(4) }
+            jsonPath("$.frameworks[0].engineVersion") { value("controls-1") }
+            jsonPath("$.frameworks[0].validatedAt") { value("2026-11-20T11:00:00Z") }
+        }
+    }
+
+    @Test
+    fun `unknown figures are null, never 0, and nothing validated is an empty list`() {
+        val old = UUID.randomUUID()
+        deliver(client, evaluated(old, coverage = null, gaps = null, engine = null), validated(old, T0.plusSeconds(60)))
+
+        asResponsible().andExpect {
+            jsonPath("$.frameworks[0].coverage") { value(null as Any?) }
+            jsonPath("$.frameworks[0].openGaps") { value(null as Any?) }
+            jsonPath("$.frameworks[0].engineVersion") { value(null as Any?) }
+        }
+        asResponsible(other).andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks.length()") { value(0) }
+            jsonPath("$.evidence.length()") { value(0) }
+            jsonPath("$.consultant") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `evidence counts each provider's latest run only, ordered by provider`() {
+        deliver(
+            client,
+            collected("code-repository", NOT_SATISFIED, T0),
+            collected("code-repository", SATISFIED, T0.plusSeconds(3600)),
+            collected("code-repository", NOT_SATISFIED, T0.plusSeconds(3600)),
+            collected("code-repository", SATISFIED, T0.plusSeconds(3600)),
+            collected("external-surface", NOT_SATISFIED, T0),
+        )
+        deliver(other, collected("code-repository", SATISFIED, T0.plusSeconds(9000), tenant = other))
+
+        asResponsible().andExpect {
+            jsonPath("$.evidence.length()") { value(2) }
+            jsonPath("$.evidence[0].provider") { value("code-repository") }
+            jsonPath("$.evidence[0].satisfied") { value(2) }
+            jsonPath("$.evidence[0].notSatisfied") { value(1) }
+            jsonPath("$.evidence[0].lastCollectedAt") { value("2026-11-20T11:00:00Z") }
+            jsonPath("$.evidence[1].provider") { value("external-surface") }
+            jsonPath("$.evidence[1].satisfied") { value(0) }
+            jsonPath("$.evidence[1].notSatisfied") { value(1) }
+        }
+    }
+
+    @Test
+    fun `the consultant currently assigned, with name and work e-mail`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+        identity.names["sub-ana"] = "Ana Sousa"
+
+        asResponsible().andExpect {
+            jsonPath("$.consultant.name") { value("Ana Sousa") }
+            jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+        }
+    }
+
+    @Test
+    fun `a reassignment shows at once, and with several the one in ConsultantAssigned, else the lowest sub`() {
+        // The read model holds the organization's ConsultantAssigned (sub-ana); the IdP says who holds the client now.
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.names += mapOf("sub-ana" to "Ana Sousa", "sub-rui" to "Rui Costa", "sub-zé" to "Zé Lima")
+
+        identity.emails[client.value] = mapOf("sub-rui" to "rui@consultora.pt")
+        asResponsible().andExpect { jsonPath("$.consultant.name") { value("Rui Costa") } }
+
+        identity.emails[client.value] = mapOf("sub-zé" to "ze@consultora.pt", "sub-ana" to "ana@consultora.pt")
+        asResponsible().andExpect { jsonPath("$.consultant.email") { value("ana@consultora.pt") } }
+
+        identity.emails[client.value] = mapOf("sub-zé" to "ze@consultora.pt", "sub-rui" to "rui@consultora.pt")
+        asResponsible().andExpect { jsonPath("$.consultant.name") { value("Rui Costa") } }
+    }
+
+    @Test
+    fun `a consultant the directory answers as removed is no consultant, never the placeholder or the e-mail`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `a bug while reading the contact propagates (a 500), never a contact read as unavailable`() {
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.contactsBug = true
+
+        // MockMvc rethrows what no handler maps; in the app it is a 500.
+        assertThatThrownBy { asResponsible() }.hasRootCauseInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `nobody listed by the core is no consultant, never the one in ConsultantAssigned`() {
+        // Removed from the organization, disabled, or an account without an e-mail: ConsultantContacts lists nobody.
+        deliver(client, ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.names["sub-ana"] = "Ana Sousa"
+
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `when the identity provider fails the dashboard still loads, the consultant with no details`() {
+        val nis2 = UUID.randomUUID()
+        deliver(client, evaluated(nis2), validated(nis2, T0.plusSeconds(60)), ConsultantWasAssigned(client, "sub-ana", T0))
+        identity.emails[client.value] = mapOf("sub-ana" to "ana@consultora.pt")
+
+        identity.contactsDown = true
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks.length()") { value(1) }
+            jsonPath("$.consultant.name") { value(null as Any?) }
+            jsonPath("$.consultant.email") { value(null as Any?) }
+        }
+
+        identity.contactsDown = false
+        identity.namesDown = true
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant.name") { value(null as Any?) }
+            jsonPath("$.consultant.email") { value("ana@consultora.pt") }
+        }
+    }
+
+    @Test
+    fun `when the identity provider fails, an organization that never had a consultant still has none`() {
+        identity.contactsDown = true
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.consultant") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `the consultant reads an assigned client, never another, and the analyst never`() {
+        val nis2 = UUID.randomUUID()
+        deliver(client, evaluated(nis2), validated(nis2, T0.plusSeconds(60)))
+
+        mvc.get(SUMMARY) {
+            header("Authorization", "Bearer consultant.c-${UUID.randomUUID()}.${client.value}")
+            header("X-Alinha-Tenant", client.value.toString())
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks[0].assessmentId") { value(nis2.toString()) }
+        }
+        mvc.get(SUMMARY) {
+            header("Authorization", "Bearer consultant.c-${UUID.randomUUID()}.${client.value}")
+            header("X-Alinha-Tenant", other.value.toString())
+        }.andExpect { status { isForbidden() } }
+        mvc.get(SUMMARY) {
+            header("Authorization", "Bearer analyst.a-${UUID.randomUUID()}.${client.value}")
+        }.andExpect { status { isForbidden() } }
+    }
+}

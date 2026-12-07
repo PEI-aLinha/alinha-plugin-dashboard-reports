@@ -29,6 +29,24 @@ interface AssessmentSummaryRepository : Repository<AssessmentSummaryEntity, UUID
     )
     fun latestPerFramework(): List<AssessmentSummaryEntity>
 
+    /**
+     * One row per framework: its most recently evaluated assessment that the consultant validated, the greatest
+     * assessment id on a tie. A newer evaluation still under review never hides it (the client dashboard, #4).
+     */
+    @Query(
+        """select a from AssessmentSummaryEntity a
+           where a.framework is not null and a.evaluatedAt is not null and a.catalogueVersion is not null
+             and a.validatedAt is not null
+             and not exists (
+               select 1 from AssessmentSummaryEntity n
+               where n.framework = a.framework and n.catalogueVersion is not null and n.validatedAt is not null
+                 and n.evaluatedAt is not null
+                 and (n.evaluatedAt > a.evaluatedAt
+                      or (n.evaluatedAt = a.evaluatedAt and n.assessmentId > a.assessmentId)))
+           order by a.framework""",
+    )
+    fun latestValidatedPerFramework(): List<AssessmentSummaryEntity>
+
     @Modifying
     @Query("delete from AssessmentSummaryEntity")
     fun deleteAllOfTenant()
@@ -68,10 +86,25 @@ interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
     @Query("select max(e.collectedAt) from EvidenceEntryEntity e")
     fun lastCollectedAt(): Instant?
 
+    /** Each provider's latest run, counted in the database, ordered by provider (the client dashboard, #4). */
+    @Query(
+        """select new pt.alinha.dashboardreports.internal.readmodel.ProviderRun(
+             e.provider,
+             sum(case when e.outcome = pt.alinha.pluginapi.EvidenceOutcome.SATISFIED then 1L else 0L end),
+             sum(case when e.outcome = pt.alinha.pluginapi.EvidenceOutcome.NOT_SATISFIED then 1L else 0L end),
+             max(e.collectedAt))
+           from EvidenceEntryEntity e where $FROM_LATEST_RUN
+           group by e.provider order by e.provider""",
+    )
+    fun latestRunPerProvider(): List<ProviderRun>
+
     @Modifying
     @Query("delete from EvidenceEntryEntity")
     fun deleteAllOfTenant()
 }
+
+/** One provider's latest run of evidence: how many checks passed and failed, and when it ran. */
+data class ProviderRun(val provider: String, val satisfied: Long, val notSatisfied: Long, val collectedAt: Instant)
 
 interface ConsultantAssignmentRepository : Repository<ConsultantAssignmentEntity, UUID> {
     fun save(entity: ConsultantAssignmentEntity): ConsultantAssignmentEntity
