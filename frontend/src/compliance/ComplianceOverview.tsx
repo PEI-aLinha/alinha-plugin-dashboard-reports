@@ -210,15 +210,21 @@ function Evidence({ dashboard }: { dashboard: ClientDashboard }) {
 function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
   const consultant = dashboard.consultant
   if (!consultant) return <p className="text-sm text-ink-soft">Ainda não há um contacto disponível para a sua organização.</p>
-  // Both null: the identity provider did not answer, so who is assigned now is unknown. Never name anyone.
+  // All null: the identity provider did not answer, so who is assigned now is unknown. Never name anyone.
   if (consultant.name === null && consultant.email === null) {
     return <p className="text-sm text-ink-soft">Não foi possível obter o contacto neste momento. Tente de novo mais tarde.</p>
   }
-  const email = consultant.email
+  const { email, emergencyPhone } = consultant
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <Eyebrow>Quem acompanha a sua organização</Eyebrow>
       <p className="text-[0.9375rem] font-bold">{consultant.name ?? 'Nome por indicar'}</p>
+      {/* FR34: only when the consultant's account has one; the e-mail is always the fallback. */}
+      {emergencyPhone && (
+        <p>
+          Telefone de emergência: <a href={`tel:${emergencyPhone}`} className={linkClass}>{emergencyPhone}</a>
+        </p>
+      )}
       {email
         ? <a href={`mailto:${email}`} className={linkClass}>{email}</a>
         : <p className="text-ink-soft">E-mail: {UNKNOWN}</p>}
