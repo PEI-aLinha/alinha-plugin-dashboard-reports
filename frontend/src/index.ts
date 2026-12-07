@@ -1,6 +1,7 @@
 import { definePlugin } from '@alinha/plugin-sdk'
 import { Gauge, History, Home, LayoutDashboard, ListTree } from 'lucide-react'
-import { ClientHomePage, ConsultantOverviewPage } from './pages/DashboardReportsPage'
+import { ClientHomePage } from './pages/ClientHomePage'
+import { ConsultantOverviewPage } from './pages/DashboardReportsPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { PortfolioDashboardPage } from './pages/PortfolioDashboardPage'
 import { TraceabilityPage } from './traceability/TraceabilityPage'

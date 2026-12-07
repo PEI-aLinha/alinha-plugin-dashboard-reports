@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, CheckCircle2, ClipboardCheck, Clock, Compass, ListTodo } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ClipboardCheck, Clock, Compass } from 'lucide-react'
 import { formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, buttonClass, Card, ErrorState, Eyebrow, PageHeader, SkeletonRows } from '@alinha/ui'
 import { NIS2_LABEL, type HomeState, type ScopeSummary } from '../home/homeState'
@@ -19,51 +19,6 @@ interface Step {
 }
 
 const assessmentIcon = <ClipboardCheck className="size-5" aria-hidden />
-
-/** The client's next step for each state (dashboard-reports#22). */
-function clientStep(state: HomeState): Step {
-  switch (state.kind) {
-    case 'scope':
-      return {
-        icon: <Compass className="size-5" aria-hidden />,
-        eyebrow: 'Primeiro passo',
-        title: 'Responda às perguntas de âmbito',
-        body: 'Com elas ficamos a saber que regulamentos se aplicam à sua organização e a que nível. Demora poucos minutos.',
-        action: { label: 'Responder ao âmbito', to: sibling('organization/scope') },
-      }
-    case 'start':
-      return {
-        icon: assessmentIcon,
-        eyebrow: 'Próximo passo',
-        title: 'Comece a avaliação',
-        body: 'Responda às perguntas sobre as medidas de cibersegurança que já tem. Pode guardar e continuar depois.',
-        action: { label: 'Começar avaliação', to: sibling('assessment') },
-      }
-    case 'in-progress':
-      return {
-        icon: assessmentIcon,
-        eyebrow: 'Avaliação em curso',
-        title: `${state.progress.answered} de ${state.progress.total} perguntas respondidas`,
-        body: <Progress answered={state.progress.answered} total={state.progress.total} />,
-        action: { label: 'Continuar avaliação', to: sibling('assessment') },
-      }
-    case 'waiting':
-      return {
-        icon: <Clock className="size-5" aria-hidden />,
-        eyebrow: 'Avaliação submetida',
-        title: 'A aguardar validação',
-        body: `Submeteu a avaliação a ${formatDate(state.updatedAt)}. Os resultados e o plano de ação estão a ser revistos; avisamos quando estiverem prontos.`,
-      }
-    case 'validated':
-      return {
-        icon: <CheckCircle2 className="size-5" aria-hidden />,
-        eyebrow: 'Avaliação validada',
-        title: 'O seu plano de ação está pronto',
-        body: `A avaliação foi validada a ${formatDate(state.updatedAt)}. Veja os riscos e as ações recomendadas.`,
-        action: { label: 'Ver riscos', to: sibling('risks') },
-      }
-  }
-}
 
 /** The consultant's view of the same state, for one client. */
 function consultantStep(state: HomeState): Step {
@@ -173,29 +128,6 @@ function HomeBody({ header, step, fallback, validated }: {
       </div>
       {data.validated && validated}
     </>
-  )
-}
-
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
-
-/** Client area home page (`/org/:org/dashboard`): where the organization is, and the next step (dashboard-reports#22). */
-export function ClientHomePage() {
-  const { user, organization, can } = useHost()
-  const subtitle = organization ? `O ponto de situação de ${organization.name}.` : 'O ponto de situação da sua organização.'
-  return (
-    <HomeBody
-      header={<PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />}
-      step={clientStep}
-      // The compliance dashboard (#4): the Designated Officer's, never an analyst's (no dashboard:read).
-      validated={can('dashboard', 'read') ? <ComplianceOverview /> : undefined}
-      fallback={{
-        icon: <ListTodo className="size-5" aria-hidden />,
-        eyebrow: 'O seu trabalho',
-        title: 'Veja as tarefas que lhe atribuíram',
-        body: 'As perguntas e os pedidos que lhe atribuírem aparecem nas suas tarefas.',
-        action: { label: 'Ver as minhas tarefas', to: sibling('tasks') },
-      }}
-    />
   )
 }
 

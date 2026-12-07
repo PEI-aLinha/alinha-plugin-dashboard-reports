@@ -11,6 +11,8 @@ export interface ScopeSummary {
   /** Whether the applicability questions were answered. */
   answered: boolean
   nis2: { classification: Nis2Classification; official: boolean } | null
+  /** Date of the CNCS Qualification Act, when the classification is official. */
+  actDate?: string | null
 }
 
 /** What the home needs from one item of `GET /assessment/assessments`. */

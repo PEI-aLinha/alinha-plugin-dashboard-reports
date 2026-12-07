@@ -1,6 +1,6 @@
 import type { components } from '@alinha/api-client'
 import { ApiError, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { anyValidated, homeState, type AssessmentItem, type HomeState, type ScopeSummary } from './homeState'
+import { anyValidated, homeState, latestAssessment, type AssessmentItem, type HomeState, type ScopeSummary } from './homeState'
 
 type OrganizationScopeDto = components['schemas']['OrganizationScope']
 
@@ -16,6 +16,8 @@ export interface HomeData {
   state: HomeState | null
   /** Some framework has a validated assessment, even if a newer one is in progress (the dashboard, #4). */
   validated: boolean
+  /** The most recently changed assessment, null when there is none or it cannot be read. */
+  latest: AssessmentItem | null
 }
 
 /** The contract's largest page of assessments. */
@@ -41,7 +43,7 @@ export function useHomeData(): HomeData {
   const summary: ScopeSummary | null = notRegistered
     ? { answered: false, nis2: null }
     : scope.data
-      ? { answered: scope.data.answers !== null, nis2: scope.data.nis2 }
+      ? { answered: scope.data.answers !== null, nis2: scope.data.nis2, actDate: scope.data.qualification?.actDate ?? null }
       : null
   const error = (notRegistered ? null : scope.error) ?? assessments.error
   const isPending = (!notRegistered && scope.isPending) || (canReadAssessment && assessments.isPending)
@@ -56,5 +58,6 @@ export function useHomeData(): HomeData {
     scope: summary,
     state: summary && canReadAssessment && assessments.data ? homeState(summary, assessments.data.items) : null,
     validated: canReadAssessment && !!assessments.data && anyValidated(assessments.data.items),
+    latest: canReadAssessment && assessments.data ? latestAssessment(assessments.data.items) : null,
   }
 }
