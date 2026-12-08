@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, startOfDay } from './filters'
-import { actionLabel, actorLabel, contextLabel, detailsText, entityLabel, isRiskLinkChange, RISK_LINKS_LABEL } from './labels'
+import { actionLabel, actorLabel, contextLabel, detailsText, entityLabel, isRiskLinkChange, RISK_LINKS, RISK_LINKS_LABEL } from './labels'
 
 const me = { id: 'sub-marta', name: 'Marta Ferreira' }
 
@@ -25,6 +25,14 @@ describe('historyQuery', () => {
     const q = new URLSearchParams(historyQuery({ ...NO_FILTERS, fromDay: '2026-11-02', toDay: '2026-11-02' }, 0, null))
     expect(q.get('from')).toBe('2026-11-02T00:00:00.000Z')
     expect(q.get('to')).toBe('2026-11-03T00:00:00.000Z')
+  })
+
+  it('asks for risk entries, a whole page of them, for "Riscos ↔ roadmap" (#20)', () => {
+    const q = new URLSearchParams(historyQuery({ ...NO_FILTERS, entityType: RISK_LINKS }, 1, null))
+    expect(q.get('entityType')).toBe('risk')
+    expect(q.get('pageSize')).toBe('100')
+    expect(q.get('page')).toBe('1')
+    expect(new URLSearchParams(historyQuery({ ...NO_FILTERS, entityType: 'risk' }, 0, null)).get('pageSize')).toBe('20')
   })
 
   it('rolls the end of a month over to the next month', () => {

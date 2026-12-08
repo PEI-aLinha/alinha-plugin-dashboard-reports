@@ -285,6 +285,58 @@ describe('HistoryPage', () => {
     expect(within(second).getByText('Sistema')).toBeTruthy()
   })
 
+  it('offers "Riscos ↔ roadmap" after "Riscos" and shows only the risk entries that changed links (#20)', async () => {
+    const ACTION = '3f1c9a2e-7b4d-4e8a-9c1f-2a6b8d0e4f13'
+    const spy = renderPage(async () =>
+      pageOf([
+        event({ actor: RUI, action: 'risk.updated', entityType: 'risk', details: { changed: ['actions'], actionsAdded: [ACTION], actionsRemoved: [] } }),
+        event({ actor: RUI, action: 'risk.updated', entityType: 'risk', details: { changed: ['impact'], levelBefore: 'low', level: 'high' } }),
+      ]),
+    )
+    await screen.findAllByText('Ligou o risco a 1 ação do roadmap.')
+    const values = [...nativeSelect(0).options].map((o) => o.value)
+    expect(values.indexOf('risk-links')).toBe(values.indexOf('risk') + 1)
+    expect([...nativeSelect(0).options].find((o) => o.value === 'risk-links')?.textContent).toBe('Riscos ↔ roadmap')
+
+    fireEvent.change(nativeSelect(0), { target: { value: 'risk-links' } })
+
+    await waitFor(() => expect(lastQuery(spy).get('entityType')).toBe('risk'))
+    expect(lastQuery(spy).get('pageSize')).toBe('100')
+    const timeline = await screen.findByRole('list', { name: 'Histórico de alterações' })
+    await waitFor(() => expect(within(timeline).getAllByRole('listitem')).toHaveLength(1))
+    const [link] = within(timeline).getAllByRole('listitem')
+    expect(link.textContent).toContain('Alterou um risco')
+    expect(link.textContent).toContain('Riscos ↔ roadmap')
+    expect(screen.queryByText('Mudou: impacto.')).toBeNull()
+    expect(document.body.textContent).not.toContain(ACTION)
+  })
+
+  it('says when a page of risk entries has no link changes, and does not count every risk change as one', async () => {
+    renderPage(async (path) => {
+      const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 0)
+      const links = new URLSearchParams(path.split('?')[1]).get('pageSize') === '100'
+      return links
+        ? { items: [event({ action: 'risk.updated', entityType: 'risk', details: { changed: ['impact'] } })], page, pageSize: 100, total: 150 }
+        : pageOf([event({})])
+    })
+    await screen.findAllByText('Criou a conta da organização')
+
+    fireEvent.change(nativeSelect(0), { target: { value: 'risk-links' } })
+
+    expect(await screen.findByText('Nenhuma ligação ao roadmap nesta página')).toBeTruthy()
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy()
+    expect(screen.queryByText(/150 alterações/)).toBeNull()
+  })
+
+  it('says nothing matches when the only page of risk entries has no link changes', async () => {
+    renderPage(async () => pageOf([event({ action: 'risk.registered', entityType: 'risk', details: { level: 'low', actionIds: [] } })]))
+    await screen.findAllByText('Registou um risco')
+
+    fireEvent.change(nativeSelect(0), { target: { value: 'risk-links' } })
+
+    expect(await screen.findByText('Nenhuma alteração com estes filtros')).toBeTruthy()
+  })
+
   it('takes the days as dd/mm/aaaa, whatever the browser\'s language (#46)', async () => {
     renderPage(async () => pageOf([]))
     await screen.findByText('Ainda não há alterações registadas')
