@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
+import pt.alinha.assessment.events.RoadmapValidated
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
@@ -19,8 +20,6 @@ import java.sql.SQLException
  * `.events` packages are used. The recipe of docs/tenancy.md rule 4: `@Async @TransactionalEventListener` (after the
  * publisher's commit, on another thread), then `runAs(event)` and only then the transaction. `fallbackExecution`:
  * an event published outside a transaction is projected too, rather than dropped without a trace.
- *
- * `RoadmapWasValidated` has no listener yet: assessment#8 publishes `RoadmapValidated`.
  */
 @Component
 class ReadModelListeners(
@@ -43,6 +42,17 @@ class ReadModelListeners(
             openGaps = event.openGaps?.takeIf { it >= 0 },
             engineVersion = event.engineVersion?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /**
+     * The consultant validated the assessment's results and roadmap (assessment#8): its framework stops counting as a
+     * pending validation in the portfolio (dashboard-reports#31), and the client's dashboard shows it. A validation is
+     * final in assessment (no event reopens a roadmap), so nothing ever clears it here.
+     */
+    @Async
+    @TransactionalEventListener(fallbackExecution = true)
+    fun on(event: RoadmapValidated) = project(event) {
+        RoadmapWasValidated(event.tenantId, event.assessmentId, event.occurredAt)
     }
 
     @Async

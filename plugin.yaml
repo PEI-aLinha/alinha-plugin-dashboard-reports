@@ -8,6 +8,7 @@ path: plugins/feature/dashboard-reports
 publishes: []     # events it publishes (e.g. AssessmentSubmitted)
 consumes:         # events it consumes (read models, #2)
   - AssessmentEvaluated
+  - RoadmapValidated
   - RiskRegistered
   - EvidenceCollected
   - ConsultantAssigned
