@@ -4,7 +4,7 @@ import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { formatDateTime, SYSTEM_NAME, SYSTEM_SUBJECT, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Button, Card, DateInput, EmptyState, ErrorState, Field, HistoryList, PageHeader, Select, SkeletonRows, type HistoryItem } from '@alinha/ui'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
-import { actionLabel, actorLabel, detailsText, ENTITY_TYPES, entityLabel } from '../history/labels'
+import { actionLabel, actorLabel, contextLabel, detailsText, ENTITY_TYPES, isRiskLinkChange, RISK_LINKS, RISK_LINKS_LABEL } from '../history/labels'
 
 /** One audit event as a line of the timeline (dashboard-reports#25): what, who, when, on what, and whether AI wrote it. */
 function timelineItem(event: AuditEventDto, who: string): HistoryItem {
@@ -16,14 +16,17 @@ function timelineItem(event: AuditEventDto, who: string): HistoryItem {
     details: details || undefined,
     at: event.occurredAt,
     when: formatDateTime(event.occurredAt),
-    context: entityLabel(event.entityType),
+    context: contextLabel(event),
     aiGenerated: !!event.provenance,
   }
 }
 
+/** Every entity type, with "Riscos ↔ roadmap" right after "Riscos" (dashboard-reports#20). */
 const ENTITY_OPTIONS = [
   { value: 'all', label: 'Tudo' },
-  ...Object.entries(ENTITY_TYPES).map(([value, label]) => ({ value, label })),
+  ...Object.entries(ENTITY_TYPES).flatMap(([value, label]) =>
+    value === 'risk' ? [{ value, label }, { value: RISK_LINKS, label: RISK_LINKS_LABEL }] : [{ value, label }],
+  ),
 ]
 
 /** "Only mine" needs to know who is signed in: without a user it would quietly show everyone's changes. */
@@ -33,6 +36,12 @@ function actorOptions(signedIn: boolean) {
     ...(signedIn ? [{ value: 'me', label: 'Só as minhas alterações' }] : []),
     { value: 'system', label: `Só as automáticas (${SYSTEM_NAME})` },
   ]
+}
+
+/** The empty state's title. [morePages]: "Riscos ↔ roadmap" keeps only some risk entries, so another page may have some. */
+function emptyTitle(filtered: boolean, morePages: boolean): string {
+  if (morePages) return 'Nenhuma ligação ao roadmap nesta página'
+  return filtered ? 'Nenhuma alteração com estes filtros' : 'Ainda não há alterações registadas'
 }
 
 /** The query string of a history path without its page, to tell a page change from a filter change. */
@@ -73,8 +82,11 @@ export function HistoryPage() {
     setPage(0)
   }
   const filtered = isFiltered(filters)
+  const linksOnly = filters.entityType === RISK_LINKS
 
   const data = history.data
+  // The API answers every risk entry for "Riscos ↔ roadmap": the page keeps the ones that changed links.
+  const items = data ? (linksOnly ? data.items.filter(isRiskLinkChange) : data.items) : []
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   // When the history gets shorter while a later page is open, go to the last page that still exists. Only on a real
   // answer: placeholder data is the previous query's, and its total says nothing about the page being loaded.
@@ -123,12 +135,12 @@ export function HistoryPage() {
       ) : (
         <div aria-busy={history.isPlaceholderData || undefined} className={history.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
         <Card className="p-0">
-          {data && data.items.length > 0 ? (
+          {items.length > 0 ? (
             <div className="px-6 py-5 max-md:px-4">
-              <HistoryList items={data.items.map((e) => timelineItem(e, who(e.actor)))} />
+              <HistoryList items={items.map((e) => timelineItem(e, who(e.actor)))} />
             </div>
           ) : (
-            <EmptyState className="border-0" icon={<History className="size-5" aria-hidden />} title={filtered ? 'Nenhuma alteração com estes filtros' : 'Ainda não há alterações registadas'}>
+            <EmptyState className="border-0" icon={<History className="size-5" aria-hidden />} title={emptyTitle(filtered, linksOnly && pages > 1)}>
               {filtered ? (
                 <Button variant="secondary" size="sm" onClick={() => change(NO_FILTERS)}>
                   Limpar os filtros
@@ -141,7 +153,9 @@ export function HistoryPage() {
           {data && data.total > data.pageSize && (
             <nav aria-label="Páginas do histórico" className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-5 py-3">
               <span className="text-[0.8125rem] text-ink-soft" aria-live="polite">
-                Página {page + 1} de {pages} · {data.total} alterações
+                {/* With "Riscos ↔ roadmap" the total counts every risk change, not only the links shown. */}
+                Página {page + 1} de {pages}
+                {!linksOnly && ` · ${data.total} alterações`}
               </span>
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>

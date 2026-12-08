@@ -1,8 +1,9 @@
 import { SYSTEM_SUBJECT, TIME_ZONE } from '@alinha/plugin-sdk'
+import { RISK_LINKS } from './labels'
 
 /** What the person chose in the history filters. Empty values mean "no filter". */
 export interface HistoryFilters {
-  /** Entity type code, or 'all'. */
+  /** Entity type code, 'all', or `RISK_LINKS` (risk entries that changed roadmap links). */
   entityType: string
   /** 'all', 'me' (the person signed in) or 'system'. */
   actor: 'all' | 'me' | 'system'
@@ -15,6 +16,12 @@ export const NO_FILTERS: HistoryFilters = { entityType: 'all', actor: 'all', fro
 
 /** Rows per page. The contract allows up to 100. */
 export const PAGE_SIZE = 20
+
+/**
+ * Rows per page for "Riscos ↔ roadmap": the API cannot filter on `details`, so the page asks for risk entries and
+ * keeps the link changes. The contract's largest page leaves the fewest pages with nothing to show.
+ */
+export const RISK_LINKS_PAGE_SIZE = 100
 
 /** Whether any filter is set (drives the "nothing matches" empty state). */
 export function isFiltered(f: HistoryFilters): boolean {
@@ -33,7 +40,8 @@ export function invalidRange(f: HistoryFilters): boolean {
  */
 export function historyQuery(f: HistoryFilters, page: number, myId: string | null): string {
   const q = new URLSearchParams()
-  if (f.entityType !== 'all') q.set('entityType', f.entityType)
+  const links = f.entityType === RISK_LINKS
+  if (f.entityType !== 'all') q.set('entityType', links ? 'risk' : f.entityType)
   if (f.actor === 'system') q.set('actor', SYSTEM_SUBJECT)
   if (f.actor === 'me' && myId) q.set('actor', myId)
   // A day that does not parse (typed by hand, half filled) is no filter rather than a crash.
@@ -42,7 +50,7 @@ export function historyQuery(f: HistoryFilters, page: number, myId: string | nul
   if (from) q.set('from', from.toISOString())
   if (to) q.set('to', to.toISOString())
   if (page > 0) q.set('page', String(page))
-  q.set('pageSize', String(PAGE_SIZE))
+  q.set('pageSize', String(links ? RISK_LINKS_PAGE_SIZE : PAGE_SIZE))
   return q.toString()
 }
 

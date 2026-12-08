@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, startOfDay } from './filters'
-import { actionLabel, actorLabel, detailsText, entityLabel } from './labels'
+import { actionLabel, actorLabel, contextLabel, detailsText, entityLabel, isRiskLinkChange, RISK_LINKS, RISK_LINKS_LABEL } from './labels'
 
 const me = { id: 'sub-marta', name: 'Marta Ferreira' }
 
@@ -25,6 +25,14 @@ describe('historyQuery', () => {
     const q = new URLSearchParams(historyQuery({ ...NO_FILTERS, fromDay: '2026-11-02', toDay: '2026-11-02' }, 0, null))
     expect(q.get('from')).toBe('2026-11-02T00:00:00.000Z')
     expect(q.get('to')).toBe('2026-11-03T00:00:00.000Z')
+  })
+
+  it('asks for risk entries, a whole page of them, for "Riscos ↔ roadmap" (#20)', () => {
+    const q = new URLSearchParams(historyQuery({ ...NO_FILTERS, entityType: RISK_LINKS }, 1, null))
+    expect(q.get('entityType')).toBe('risk')
+    expect(q.get('pageSize')).toBe('100')
+    expect(q.get('page')).toBe('1')
+    expect(new URLSearchParams(historyQuery({ ...NO_FILTERS, entityType: 'risk' }, 0, null)).get('pageSize')).toBe('20')
   })
 
   it('rolls the end of a month over to the next month', () => {
@@ -134,6 +142,69 @@ describe('labels', () => {
   })
 })
 
+describe('risks, assets and their roadmap links (#20)', () => {
+  const ACTION_A = '3f1c9a2e-7b4d-4e8a-9c1f-2a6b8d0e4f13'
+  const ACTION_B = '8d2e4f6a-1b3c-4d5e-8f7a-9b0c1d2e3f4a'
+
+  it('names the fields of risks, assets and critical services, never their values', () => {
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['likelihood', 'impact'], levelBefore: 'medium', level: 'high' } })).toBe(
+      'Mudou: probabilidade e impacto.',
+    )
+    expect(detailsText({ action: 'asset.updated', details: { changed: ['criticality', 'serviceIds'] } })).toBe(
+      'Mudou: criticidade e serviços críticos.',
+    )
+    expect(detailsText({ action: 'critical_service.updated', details: { changed: ['owner', 'description'] } })).toBe(
+      'Mudou: responsável e descrição.',
+    )
+    // The risk's owner and the asset's owner are both "responsável": said once.
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['ownerId', 'owner'] } })).toBe('Mudou: responsável.')
+  })
+
+  it('counts the roadmap actions a risk linked and unlinked, and never shows their ids', () => {
+    const text = detailsText({
+      action: 'risk.updated',
+      details: { changed: ['actions', 'treatment'], actionsAdded: [ACTION_A, ACTION_B], actionsRemoved: [ACTION_B] },
+    })
+    expect(text).toBe('Mudou: tratamento. Ligou o risco a 2 ações do roadmap. Desligou 1 ação do roadmap.')
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['actions'], actionsAdded: [], actionsRemoved: [ACTION_A] } })).toBe(
+      'Desligou 1 ação do roadmap.',
+    )
+    expect(detailsText({ action: 'risk.registered', details: { assetId: ACTION_A, level: 'high', actionIds: [ACTION_A, ACTION_B] } })).toBe(
+      'Ligado a 2 ações do roadmap.',
+    )
+    expect(detailsText({ action: 'risk.registered', details: { assetId: null, level: 'low', actionIds: [] } })).toBeNull()
+    expect(text).not.toContain(ACTION_A)
+  })
+
+  it('reads an older risk entry, which only says "actions" changed, as a change to its roadmap actions', () => {
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['actions'] } })).toBe('Mudou: ações do roadmap.')
+  })
+
+  it('puts the risk entries that changed links under "Riscos ↔ roadmap", and nothing else', () => {
+    const risk = (action: string, details: Record<string, unknown>) => ({ action, entityType: 'risk', details })
+    const linkChanges = [
+      risk('risk.updated', { changed: ['actions'], actionsAdded: [ACTION_A], actionsRemoved: [] }),
+      risk('risk.updated', { changed: ['actions'], actionsAdded: [], actionsRemoved: [ACTION_A] }),
+      risk('risk.updated', { changed: ['actions'] }),
+      risk('risk.registered', { level: 'high', actionIds: [ACTION_A] }),
+    ]
+    const others = [
+      risk('risk.updated', { changed: ['impact'], levelBefore: 'low', level: 'medium' }),
+      risk('risk.updated', { changed: ['assetId'], cause: 'asset.deleted' }),
+      risk('risk.registered', { level: 'low', actionIds: [] }),
+      // Not a risk: never a link change, whatever its details say.
+      { action: 'asset.updated', entityType: 'asset', details: { changed: ['actions'], actionsAdded: [ACTION_A] } },
+    ]
+    for (const e of linkChanges) {
+      expect(isRiskLinkChange(e), JSON.stringify(e)).toBe(true)
+      expect(contextLabel(e)).toBe(RISK_LINKS_LABEL)
+    }
+    for (const e of others) expect(isRiskLinkChange(e), JSON.stringify(e)).toBe(false)
+    expect(contextLabel(others[0])).toBe('Riscos')
+    expect(contextLabel(others[3])).toBe('Ativos')
+  })
+})
+
 /**
  * Every action and entity type the core and the MVP plugins record today (`AuditTrail.record(` on each repo's main).
  * When a plugin records a new one, add it here and its label in labels.ts (#24).
@@ -144,19 +215,22 @@ const RECORDED_ACTIONS = [
   'tenant.invitation-accepted', 'tenant.member-removed', 'tenant_secret.put', 'tenant_secret.delete',
   // core, once alinha#269 and #201/#277 merge
   'tenant.invitation-refused', 'ai.draft.created', 'ai.assistant-answered',
-  'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead',
+  'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead', 'job.timed_out',
+  'ai.assistant-rejected', 'ai.draft.requested', 'ai.draft.failed',
   // organization
   'organization.registered', 'organization.updated', 'organization.scope-answered',
   'organization.nis2-classification-changed', 'organization.qualification-registered',
   'organization.qualification-corrected', 'organization.task-assigned', 'organization.task-unassigned',
-  'organization.task-completed',
+  'organization.task-completed', 'organization.task-cancelled', 'organization.task-due-date-changed',
+  'organization.task-reminded',
   // assessment
   'assessment.started', 'assessment.answer.saved', 'assessment.submitted', 'assessment.evaluated',
+  'assessment.validate', 'roadmap.generate', 'roadmap.action.propose',
   // risk-assets
   'asset.created', 'asset.updated', 'asset.deleted', 'critical_service.created', 'critical_service.updated',
   'critical_service.deleted', 'risk.registered', 'risk.updated',
   // notifications
-  'email.queue',
+  'email.queue', 'notification.create', 'notification.read', 'notification.read-all',
   // code-repository
   'code-repository.app-install-started', 'code-repository.app-install-refused', 'code-repository.connected',
   'code-repository.reconfigured', 'code-repository.disconnected', 'code-repository.assigned',
@@ -171,7 +245,8 @@ const RECORDED_ACTIONS = [
 const RECORDED_ENTITIES = [
   'tenant', 'invitation', 'member', 'provider_credential', 'job', 'organization', 'applicability',
   'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
-  'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant',
+  'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant', 'ai-request',
+  'roadmap', 'notification',
 ]
 
 describe('every recorded action and entity has a label (#24)', () => {
@@ -186,9 +261,17 @@ describe('every recorded action and entity has a label (#24)', () => {
   it('names the assessment steps in plain words', () => {
     expect(actionLabel('assessment.submitted')).toBe('Submeteu a avaliação')
   })
+
+  it('names the roadmap and the assessment validation', () => {
+    expect(actionLabel('roadmap.generate')).toBe('Preparou o roadmap a partir da avaliação')
+    expect(actionLabel('roadmap.action.propose')).toBe('Propôs uma nova ação para o roadmap')
+    expect(actionLabel('assessment.validate')).toBe('Validou os resultados e o roadmap')
+    expect(entityLabel('roadmap')).toBe('Roadmap')
+    expect(actionLabel('roadmap.not-recorded-yet')).toBe('Outra alteração')
+  })
 })
 
 it('the entity filter never shows two options with the same text', () => {
-  const labels = RECORDED_ENTITIES.map(entityLabel)
+  const labels = [...RECORDED_ENTITIES.map(entityLabel), RISK_LINKS_LABEL]
   expect(new Set(labels).size).toBe(labels.length)
 })

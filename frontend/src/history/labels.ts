@@ -25,6 +25,7 @@ const ACTIONS: Record<string, string> = {
   'job.retried': 'Uma tarefa automática falhou e vai ser repetida',
   'job.failed': 'Uma tarefa automática falhou',
   'job.dead': 'Uma tarefa automática não foi entregue',
+  'job.timed_out': 'Uma tarefa automática demorou demasiado e parou',
   // Organization
   'organization.registered': 'Registou a organização',
   'organization.updated': 'Alterou os dados da organização',
@@ -35,11 +36,18 @@ const ACTIONS: Record<string, string> = {
   'organization.task-assigned': 'Atribuiu uma tarefa',
   'organization.task-unassigned': 'Retirou uma tarefa',
   'organization.task-completed': 'Concluiu uma tarefa',
+  'organization.task-cancelled': 'Cancelou uma tarefa',
+  'organization.task-due-date-changed': 'Mudou o prazo de uma tarefa',
+  'organization.task-reminded': 'Lembrou o responsável de uma tarefa',
   // Assessment
   'assessment.started': 'Começou a avaliação',
   'assessment.answer.saved': 'Respondeu a uma pergunta da avaliação',
   'assessment.submitted': 'Submeteu a avaliação',
   'assessment.evaluated': 'A avaliação foi analisada',
+  'assessment.validate': 'Validou os resultados e o roadmap',
+  // Roadmap (assessment plugin)
+  'roadmap.generate': 'Preparou o roadmap a partir da avaliação',
+  'roadmap.action.propose': 'Propôs uma nova ação para o roadmap',
   // Assets, critical services and risks
   'asset.created': 'Juntou um ativo',
   'asset.updated': 'Alterou um ativo',
@@ -51,6 +59,9 @@ const ACTIONS: Record<string, string> = {
   'risk.updated': 'Alterou um risco',
   // Notifications
   'email.queue': 'Enviou um email',
+  'notification.create': 'Enviou um aviso na plataforma',
+  'notification.read': 'Leu um aviso',
+  'notification.read-all': 'Marcou todos os avisos como lidos',
   // Code repository
   'code-repository.app-install-started': 'Começou a ligar o repositório de código',
   'code-repository.app-install-refused': 'A ligação ao repositório de código foi recusada',
@@ -74,6 +85,10 @@ const ACTIONS: Record<string, string> = {
   // AI Gateway (alinha#201, #277): what the AI drafted and the assistant's answers, never their text.
   'ai.draft.created': 'A IA preparou uma proposta para a consultora rever',
   'ai.assistant-answered': 'Fez uma pergunta ao assistente',
+  // No provenance: the answer never reached the person (ADR 0011).
+  'ai.assistant-rejected': 'O assistente não deu uma resposta válida',
+  'ai.draft.requested': 'Pediu uma proposta à IA',
+  'ai.draft.failed': 'A IA não conseguiu preparar a proposta',
 }
 
 /** Entity types, for the "Sobre" column and the filter. */
@@ -96,7 +111,17 @@ export const ENTITY_TYPES: Record<string, string> = {
   external_surface: 'Site e domínio',
   job: 'Tarefas automáticas',
   assistant: 'Assistente',
+  'ai-request': 'Pedidos à IA',
+  roadmap: 'Roadmap',
+  notification: 'Avisos',
 }
+
+/**
+ * Not an entity type: a risk entry that linked or unlinked roadmap actions (the risk drawer's history,
+ * `RiskHistory.describe` in risk-assets). The filter asks the API for risk entries and keeps these.
+ */
+export const RISK_LINKS = 'risk-links'
+export const RISK_LINKS_LABEL = 'Riscos ↔ roadmap'
 
 /** Provider ids in `details.provider` (plugin ids, `secret/tenants/<tenant>/providers/<id>`). */
 const PROVIDERS: Record<string, string> = {
@@ -109,7 +134,10 @@ const JOB_TYPES: Record<string, string> = {
   'evidence.collect': 'recolha de evidências',
 }
 
-/** Field names in `details.changed` of `organization.updated` (organization plugin). */
+/**
+ * Field names in `details.changed`: `organization.updated` (organization plugin), and `asset.updated`,
+ * `critical_service.updated` and `risk.updated` (risk-assets).
+ */
 const FIELDS: Record<string, string> = {
   name: 'nome',
   cae: 'CAE',
@@ -121,6 +149,23 @@ const FIELDS: Record<string, string> = {
   address: 'morada',
   contacts: 'contactos',
   permanentContact: 'ponto de contacto permanente',
+  // Assets and critical services
+  type: 'tipo',
+  description: 'descrição',
+  owner: 'responsável',
+  criticality: 'criticidade',
+  serviceIds: 'serviços críticos',
+  // Risks
+  assetId: 'ativo',
+  threat: 'ameaça',
+  vulnerability: 'fragilidade',
+  likelihood: 'probabilidade',
+  impact: 'impacto',
+  treatment: 'tratamento',
+  ownerId: 'responsável',
+  acceptanceJustification: 'justificação da aceitação',
+  plainLanguage: 'frase para a empresa',
+  actions: 'ações do roadmap',
 }
 
 
@@ -130,6 +175,35 @@ export function actionLabel(action: string): string {
 
 export function entityLabel(entityType: string): string {
   return ENTITY_TYPES[entityType] ?? 'Outro'
+}
+
+/** How many ids a details list holds; 0 for anything that is not a list. */
+const count = (value: unknown): number => (Array.isArray(value) ? value.length : 0)
+
+/** Roadmap actions a risk entry linked when it was registered, or linked and unlinked when it was changed. */
+function riskLinks(event: Pick<AuditEventDto, 'action' | 'details'>) {
+  const { action, details } = event
+  return {
+    linked: action === 'risk.registered' ? count(details.actionIds) : 0,
+    added: action === 'risk.updated' ? count(details.actionsAdded) : 0,
+    removed: action === 'risk.updated' ? count(details.actionsRemoved) : 0,
+  }
+}
+
+/**
+ * Whether a risk entry linked or unlinked roadmap actions ("Riscos ↔ roadmap"). Entries written before risk-assets
+ * counted the links only list "actions" among the changed fields.
+ */
+export function isRiskLinkChange(event: Pick<AuditEventDto, 'action' | 'details' | 'entityType'>): boolean {
+  if (event.entityType !== 'risk') return false
+  const { linked, added, removed } = riskLinks(event)
+  const changed = event.details.changed
+  return linked + added + removed > 0 || (event.action === 'risk.updated' && Array.isArray(changed) && changed.includes('actions'))
+}
+
+/** What the entry is about, for the timeline: a risk's link changes get their own context. */
+export function contextLabel(event: Pick<AuditEventDto, 'action' | 'details' | 'entityType'>): string {
+  return isRiskLinkChange(event) ? RISK_LINKS_LABEL : entityLabel(event.entityType)
 }
 
 /**
@@ -143,21 +217,41 @@ export function actorLabel(actor: string, me: { id: string; name: string } | nul
   return nameOf(actor)
 }
 
-/** A short sentence with what the entry's details say, or null when there is nothing to add. */
+/**
+ * A short sentence with what the entry's details say, or null when there is nothing to add. Field names and counts
+ * only, never values or ids (docs/audit.md).
+ */
 export function detailsText(event: Pick<AuditEventDto, 'action' | 'details'>): string | null {
   const { details } = event
-  const changed = details.changed
-  if (Array.isArray(changed) && changed.length > 0) {
-    // A field this page does not know yet reads "outros dados", never its code.
-    const names = [...new Set(changed.filter((f): f is string => typeof f === 'string').map((f) => FIELDS[f] ?? 'outros dados'))]
-    if (names.length > 0) return `Mudou: ${joinPt(names)}.`
-  }
+  const { linked, added, removed } = riskLinks(event)
+  // The links get their own sentence when the entry counts them; older risk entries only say "actions".
+  const sentences = [
+    changedText(details.changed, added + removed > 0),
+    linked > 0 ? `Ligado a ${actionCount(linked)} do roadmap.` : null,
+    added > 0 ? `Ligou o risco a ${actionCount(added)} do roadmap.` : null,
+    removed > 0 ? `Desligou ${actionCount(removed)} do roadmap.` : null,
+  ].filter((s): s is string => s !== null)
+  if (sentences.length > 0) return sentences.join(' ')
   // Never the provider's id: one this page does not know yet reads "outro fornecedor" (#24).
   if (typeof details.provider === 'string') return `Fornecedor: ${PROVIDERS[details.provider] ?? 'outro fornecedor'}.`
   if (event.action.startsWith('job.') && typeof details.type === 'string') {
     return `Tarefa: ${JOB_TYPES[details.type] ?? 'outra tarefa'}.`
   }
   return null
+}
+
+/** "Mudou: …" for `details.changed`, or null. [linksNamed]: the roadmap links have their own sentence. */
+function changedText(changed: unknown, linksNamed: boolean): string | null {
+  if (!Array.isArray(changed)) return null
+  const fields = changed.filter((f): f is string => typeof f === 'string' && !(linksNamed && f === 'actions'))
+  // A field this page does not know yet reads "outros dados", never its code.
+  const names = [...new Set(fields.map((f) => FIELDS[f] ?? 'outros dados'))]
+  return names.length > 0 ? `Mudou: ${joinPt(names)}.` : null
+}
+
+/** "1 ação", "3 ações". */
+function actionCount(n: number): string {
+  return n === 1 ? '1 ação' : `${n} ações`
 }
 
 /** "a", "a e b", "a, b e c". */
