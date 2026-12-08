@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
+import { ConsultantOverviewPage } from './DashboardReportsPage'
+import { CRITICAL_ASSETS_PATH, RISKS_PATH } from '../home/ConsultantNextSteps'
+
+afterEach(cleanup)
+
+const ACME = { id: 't-acme', slug: 'acme', name: 'Acme, Lda.' }
+const SCOPE = { answers: {}, result: null, qualification: null, nis2: { classification: 'important', official: false, suggested: 'important' }, entityTypes: [] }
+const LINK_STEP = 'Ligar os riscos altos a ações do roadmap'
+
+const assessment = (status: string) => ({
+  id: 'a1', framework: 'nis2-qnrcs', catalogueVersion: 1, status,
+  progress: { answered: 10, total: 10 }, createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z',
+})
+
+const risk = (id: string, level: string, actionIds: string[], assetId: string | null = null) => ({ id, level, actionIds, assetId })
+
+const page = <T,>(items: T[]) => ({ items, page: 0, pageSize: 100, total: items.length })
+
+function renderOverview(
+  { status = 'submitted', criticalAssets = ['srv'], risks = [] as unknown[] }: { status?: string; criticalAssets?: string[]; risks?: unknown[] },
+  can: PluginHost['can'] = () => true,
+) {
+  const api = vi.fn(async (path: string) => {
+    if (path === '/organization/scope') return SCOPE
+    if (path === '/assessment/assessments?page=0&pageSize=100') return page([assessment(status)])
+    if (path === CRITICAL_ASSETS_PATH) return page(criticalAssets.map((id) => ({ id })))
+    if (path === RISKS_PATH) return page(risks)
+    // The compliance dashboard of a validated client: not what these tests are about.
+    throw new Error(`unexpected ${path}`)
+  })
+  const host: PluginHost = {
+    tenantId: ACME.id,
+    organization: ACME,
+    organizations: [ACME],
+    user: { id: 'c1', name: 'Marta Consultora', roles: ['consultant'] },
+    can,
+    api: api as PluginHost['api'],
+    reauthenticate: async () => {},
+  }
+  const router = createMemoryRouter(
+    [{ path: '/portfolio/acme/dashboard', element: <ConsultantOverviewPage /> }],
+    { initialEntries: ['/portfolio/acme/dashboard'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PluginHostContext.Provider value={host}>
+        <RouterProvider router={router} />
+      </PluginHostContext.Provider>
+    </QueryClientProvider>,
+  )
+  return api
+}
+
+const stepItem = async (label: string) => (await screen.findByText(label)).closest('li') as HTMLElement
+
+describe('ConsultantOverviewPage: steps for the client (dashboard-reports#21)', () => {
+  it('with a high risk without linked actions the step is open and its button opens the risk register', async () => {
+    // The critical asset already has a risk, so linking is the current step and carries the button.
+    renderOverview({ risks: [risk('r1', 'high', [], 'srv')] })
+
+    const item = await stepItem(LINK_STEP)
+    expect(item.getAttribute('aria-current')).toBe('step')
+    expect(within(item).getByText('0 de 1 ligado')).toBeTruthy()
+    expect(within(item).getByRole('link', { name: 'Abrir riscos' }).getAttribute('href')).toBe('/portfolio/acme/risks')
+  })
+
+  it('with every high risk linked the step shows as done', async () => {
+    // The critical asset has no risk: that step stays current, so the linking step is not folded away.
+    renderOverview({ risks: [risk('r1', 'high', ['x1']), risk('r2', 'medium', [])] })
+
+    const item = await stepItem(LINK_STEP)
+    expect(within(item).getByLabelText('Feito')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Registar risco' }).getAttribute('href')).toBe('/portfolio/acme/risks?new=1&asset=srv')
+  })
+
+  it('with no high risk the step stays open', async () => {
+    renderOverview({ risks: [risk('r1', 'medium', [], 'srv')] })
+
+    const item = await stepItem(LINK_STEP)
+    expect(within(item).queryByLabelText('Feito')).toBeNull()
+  })
+
+  it('a consultant without risk:read on the client does not see the risk steps, and the register is not asked for', async () => {
+    const api = renderOverview({}, (resource) => resource !== 'risk')
+
+    expect(await screen.findByText('Validar o roadmap')).toBeTruthy()
+    expect(screen.queryByText(LINK_STEP)).toBeNull()
+    expect(screen.queryByText('Registar riscos sobre os ativos críticos')).toBeNull()
+    expect(api.mock.calls.map(([path]) => path)).not.toContain(RISKS_PATH)
+  })
+
+  it('before the client submits there are no steps, and neither assets nor risks are asked for', async () => {
+    const api = renderOverview({ status: 'draft' })
+
+    expect(await screen.findByText('10 de 10 perguntas respondidas')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Passos para este cliente' })).toBeNull()
+    const paths = api.mock.calls.map(([path]) => path)
+    expect(paths).not.toContain(RISKS_PATH)
+    expect(paths).not.toContain(CRITICAL_ASSETS_PATH)
+  })
+})
