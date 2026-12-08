@@ -9,6 +9,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
+import pt.alinha.assessment.events.RoadmapValidated
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
@@ -83,6 +84,41 @@ class ReadModelListenersIntegrationTest {
             assertThat(s.evidence.notSatisfied).isEqualTo(1)
             assertThat(s.consultantId).isEqualTo("sub-marta")
         }
+    }
+
+    @Test
+    fun `a published RoadmapValidated marks the framework validated`() {
+        val assessment = UUID.randomUUID()
+
+        publish(
+            AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, AT),
+            RoadmapValidated(tenant, correlation, assessment, UUID.randomUUID(), "sub-marta", AT.plusSeconds(60)),
+        )
+
+        eventually {
+            assertThat(summary().frameworks).singleElement().satisfies({
+                assertThat(it.assessmentId).isEqualTo(assessment)
+                assertThat(it.validated).isTrue()
+                assertThat(it.validatedAt).isEqualTo(AT.plusSeconds(60))
+            })
+        }
+    }
+
+    @Test
+    fun `a validation delivered before its evaluation shows once the evaluation arrives`() {
+        val assessment = UUID.randomUUID()
+
+        publish(RoadmapValidated(tenant, correlation, assessment, UUID.randomUUID(), "sub-marta", AT.plusSeconds(60)))
+        eventually { assertThat(validatedAtOf(assessment)).containsExactly(AT.plusSeconds(60)) }
+        assertThat(summary().frameworks).isEmpty()
+
+        publish(AssessmentEvaluated(tenant, correlation, assessment, "nis2-qnrcs", 1, AT))
+
+        eventually { assertThat(summary().frameworks).singleElement().satisfies({ assertThat(it.validated).isTrue() }) }
+    }
+
+    private fun validatedAtOf(assessment: UUID) = tenants.runAs(tenant) {
+        tx.execute { listOfNotNull(assessments.findOneByAssessmentId(assessment)?.validatedAt) }
     }
 
     private fun evaluated(assessment: UUID, at: Instant, coverage: Double?, openGaps: Int?, engine: String?) =

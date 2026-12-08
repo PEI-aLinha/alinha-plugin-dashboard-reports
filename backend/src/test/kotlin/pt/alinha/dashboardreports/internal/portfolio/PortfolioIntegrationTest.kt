@@ -79,14 +79,49 @@ class PortfolioIntegrationTest {
         }
     }
 
+    private fun validated(tenant: TenantId, assessment: UUID, at: Instant) = RoadmapWasValidated(tenant, assessment, at)
+
     @Test
-    fun `pending validations are unavailable until a listener projects RoadmapValidated`() {
+    fun `an evaluated roadmap the consultant has not validated yet is a pending validation, and a known figure`() {
         deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
 
         asConsultant(client.value).andExpect {
-            jsonPath("$.items[0].pendingValidations") { value(0) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.hasItem("pendingValidations")) }
+            jsonPath("$.items[0].pendingValidations") { value(1) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("pendingValidations"))) }
         }
+    }
+
+    @Test
+    fun `a validated roadmap is no longer pending`() {
+        val assessment = UUID.randomUUID()
+        deliver(client, evaluated(client, assessment, "nis2-qnrcs", T0, coverage = 0.5, gaps = 2), validated(client, assessment, T0.plusSeconds(60)))
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].pendingValidations") { value(0) } }
+    }
+
+    @Test
+    fun `a validation that arrives before its evaluation still counts once the evaluation does`() {
+        val assessment = UUID.randomUUID()
+        deliver(client, validated(client, assessment, T0.plusSeconds(60)))
+        deliver(client, evaluated(client, assessment, "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].pendingValidations") { value(0) } }
+    }
+
+    @Test
+    fun `one pending validation per framework, from its latest evaluation`() {
+        val nis2 = UUID.randomUUID()
+        deliver(
+            client,
+            evaluated(client, nis2, "nis2-qnrcs", T0, coverage = 0.5, gaps = 2),
+            validated(client, nis2, T0.plusSeconds(60)),
+            // A second framework, evaluated and not validated yet.
+            evaluated(client, UUID.randomUUID(), "soc-cmm", T0.plusSeconds(120), coverage = 0.3, gaps = 5),
+            // A newer NIS2 assessment: its framework is pending again, the older validation does not cover it.
+            evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0.plusSeconds(180), coverage = 0.6, gaps = 1),
+        )
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].pendingValidations") { value(2) } }
     }
 
     @Test
@@ -110,7 +145,7 @@ class PortfolioIntegrationTest {
 
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].coverage") { value(null as Any?) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps", "pendingValidations", "overdueActions")) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps", "overdueActions")) }
         }
     }
 
@@ -120,7 +155,7 @@ class PortfolioIntegrationTest {
 
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].overdueActions") { value(0) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("pendingValidations", "overdueActions")) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("overdueActions")) }
         }
     }
 
