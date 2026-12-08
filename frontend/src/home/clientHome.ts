@@ -89,6 +89,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 const submitted = (state: HomeState | null) => state?.kind === 'waiting' || state?.kind === 'validated'
 
+/** Every question answered, not submitted yet: what is left is the submission, not more answers (alinha#44). */
+const readyToSubmit = (state: HomeState | null) =>
+  state?.kind === 'in-progress' && state.progress.total > 0 && state.progress.answered >= state.progress.total
+
+const REVIEW_AND_SUBMIT = 'Rever e submeter'
+
 const isValidated = (facts: ClientFacts) => facts.validated || facts.state?.kind === 'validated'
 
 function risksHint(risks: RiskSummary | null): string {
@@ -130,7 +136,7 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
         label: 'Terminar e submeter a avaliação',
         hint: `O questionário de maturidade · ${frameworkLabel(facts.latest?.framework ?? 'nis2-qnrcs')}.`,
         done: submitted(facts.state),
-        action: { label: 'Continuar', to: ASSESSMENT_PATH },
+        action: { label: readyToSubmit(facts.state) ? REVIEW_AND_SUBMIT : 'Continuar', to: ASSESSMENT_PATH },
       },
       {
         id: 'validation',
@@ -169,6 +175,16 @@ export function clientHero(facts: ClientFacts): ClientHero | null {
       }
     case 'in-progress': {
       const { answered, total } = state.progress
+      if (readyToSubmit(state)) {
+        return {
+          eyebrow,
+          title: 'Todas as perguntas respondidas',
+          detail: `Falta submeter a avaliação · depois ${TEAM} revê os resultados`,
+          progress: state.progress,
+          action: { label: REVIEW_AND_SUBMIT, to: ASSESSMENT_PATH },
+          primary,
+        }
+      }
       const notStarted = answered === 0
       const assigned = facts.pending.map((p) =>
         `${plural(p.count, 'pergunta atribuída', 'perguntas atribuídas')} a ${p.name ?? 'um analista'}`)
@@ -211,7 +227,7 @@ export function clientSubtitle(state: HomeState | null): string {
     case 'start':
       return 'Pode começar pela avaliação quando quiser.'
     case 'in-progress':
-      return 'Pode terminar a avaliação quando quiser.'
+      return readyToSubmit(state) ? 'Respondeu a todas as perguntas: falta submeter a avaliação.' : 'Pode terminar a avaliação quando quiser.'
     case 'waiting':
       return 'A avaliação foi submetida. Avisamos quando os resultados estiverem validados.'
     case 'validated':

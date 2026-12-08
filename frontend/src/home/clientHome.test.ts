@@ -91,6 +91,26 @@ describe('clientHero', () => {
     expect(hero?.detail).toBe('2 perguntas atribuídas a Pedro Almeida · 1 pergunta atribuída a um analista · o progresso fica guardado')
   })
 
+  it('with every question answered, it asks to review and submit, not to continue (alinha#44)', () => {
+    const hero = clientHero(facts(inProgress(10), { latest: draft(10) }))
+    expect(hero).toMatchObject({
+      title: 'Todas as perguntas respondidas',
+      detail: 'Falta submeter a avaliação · depois a equipa de consultoria revê os resultados',
+      action: { label: 'Rever e submeter', to: 'assessment' },
+      progress: { answered: 10, total: 10 },
+      primary: true,
+    })
+    expect(clientSteps(facts(inProgress(10))).find((s) => s.id === 'submit')?.action?.label).toBe('Rever e submeter')
+    expect(clientSteps(facts(inProgress(9))).find((s) => s.id === 'submit')?.action?.label).toBe('Continuar')
+    expect(clientSubtitle(inProgress(10))).toBe('Respondeu a todas as perguntas: falta submeter a avaliação.')
+  })
+
+  it('an assessment with no questions is never "all answered"', () => {
+    const empty: HomeState = { kind: 'in-progress', assessmentId: 'a1', progress: { answered: 0, total: 0 } }
+    expect(clientHero(facts(empty))?.title).toBe('Avaliação por começar')
+    expect(clientSubtitle(empty)).toBe('Pode terminar a avaliação quando quiser.')
+  })
+
   it('submitted is a quiet link, validated a button to the results', () => {
     expect(clientHero(facts(waiting))).toMatchObject({
       title: 'Submetida para validação', action: { label: 'Ver avaliação', to: 'assessment' }, primary: false, progress: null,
