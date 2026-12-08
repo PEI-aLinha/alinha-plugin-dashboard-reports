@@ -199,6 +199,8 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     expect(within(steps).queryByText('Terminar e submeter a avaliação')).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
     expect(asked(api, ASSESSMENTS_PATH)).toBe(false)
+    // "Acme, Lda." already ends the sentence: never "Lda.." (alinha#44).
+    expect(screen.getByText('O ponto de situação de Acme, Lda.')).toBeTruthy()
   })
 
   it('shows an error with a retry when the scope does not load', async () => {
