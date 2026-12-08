@@ -25,6 +25,7 @@ const ACTIONS: Record<string, string> = {
   'job.retried': 'Uma tarefa automática falhou e vai ser repetida',
   'job.failed': 'Uma tarefa automática falhou',
   'job.dead': 'Uma tarefa automática não foi entregue',
+  'job.timed_out': 'Uma tarefa automática demorou demasiado e parou',
   // Organization
   'organization.registered': 'Registou a organização',
   'organization.updated': 'Alterou os dados da organização',
@@ -35,11 +36,18 @@ const ACTIONS: Record<string, string> = {
   'organization.task-assigned': 'Atribuiu uma tarefa',
   'organization.task-unassigned': 'Retirou uma tarefa',
   'organization.task-completed': 'Concluiu uma tarefa',
+  'organization.task-cancelled': 'Cancelou uma tarefa',
+  'organization.task-due-date-changed': 'Mudou o prazo de uma tarefa',
+  'organization.task-reminded': 'Lembrou o responsável de uma tarefa',
   // Assessment
   'assessment.started': 'Começou a avaliação',
   'assessment.answer.saved': 'Respondeu a uma pergunta da avaliação',
   'assessment.submitted': 'Submeteu a avaliação',
   'assessment.evaluated': 'A avaliação foi analisada',
+  'assessment.validate': 'Validou os resultados e o roadmap',
+  // Roadmap (assessment plugin)
+  'roadmap.generate': 'Preparou o roadmap a partir da avaliação',
+  'roadmap.action.propose': 'Propôs uma nova ação para o roadmap',
   // Assets, critical services and risks
   'asset.created': 'Juntou um ativo',
   'asset.updated': 'Alterou um ativo',
@@ -51,6 +59,9 @@ const ACTIONS: Record<string, string> = {
   'risk.updated': 'Alterou um risco',
   // Notifications
   'email.queue': 'Enviou um email',
+  'notification.create': 'Enviou um aviso na plataforma',
+  'notification.read': 'Leu um aviso',
+  'notification.read-all': 'Marcou todos os avisos como lidos',
   // Code repository
   'code-repository.app-install-started': 'Começou a ligar o repositório de código',
   'code-repository.app-install-refused': 'A ligação ao repositório de código foi recusada',
@@ -74,6 +85,10 @@ const ACTIONS: Record<string, string> = {
   // AI Gateway (alinha#201, #277): what the AI drafted and the assistant's answers, never their text.
   'ai.draft.created': 'A IA preparou uma proposta para a consultora rever',
   'ai.assistant-answered': 'Fez uma pergunta ao assistente',
+  // No provenance: the answer never reached the person (ADR 0011).
+  'ai.assistant-rejected': 'O assistente não deu uma resposta válida',
+  'ai.draft.requested': 'Pediu uma proposta à IA',
+  'ai.draft.failed': 'A IA não conseguiu preparar a proposta',
 }
 
 /** Entity types, for the "Sobre" column and the filter. */
@@ -96,6 +111,9 @@ export const ENTITY_TYPES: Record<string, string> = {
   external_surface: 'Site e domínio',
   job: 'Tarefas automáticas',
   assistant: 'Assistente',
+  'ai-request': 'Pedidos à IA',
+  roadmap: 'Roadmap',
+  notification: 'Avisos',
 }
 
 /** Provider ids in `details.provider` (plugin ids, `secret/tenants/<tenant>/providers/<id>`). */

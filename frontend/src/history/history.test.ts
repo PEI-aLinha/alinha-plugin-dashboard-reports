@@ -144,19 +144,22 @@ const RECORDED_ACTIONS = [
   'tenant.invitation-accepted', 'tenant.member-removed', 'tenant_secret.put', 'tenant_secret.delete',
   // core, once alinha#269 and #201/#277 merge
   'tenant.invitation-refused', 'ai.draft.created', 'ai.assistant-answered',
-  'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead',
+  'job.dispatched', 'job.completed', 'job.retried', 'job.failed', 'job.dead', 'job.timed_out',
+  'ai.assistant-rejected', 'ai.draft.requested', 'ai.draft.failed',
   // organization
   'organization.registered', 'organization.updated', 'organization.scope-answered',
   'organization.nis2-classification-changed', 'organization.qualification-registered',
   'organization.qualification-corrected', 'organization.task-assigned', 'organization.task-unassigned',
-  'organization.task-completed',
+  'organization.task-completed', 'organization.task-cancelled', 'organization.task-due-date-changed',
+  'organization.task-reminded',
   // assessment
   'assessment.started', 'assessment.answer.saved', 'assessment.submitted', 'assessment.evaluated',
+  'assessment.validate', 'roadmap.generate', 'roadmap.action.propose',
   // risk-assets
   'asset.created', 'asset.updated', 'asset.deleted', 'critical_service.created', 'critical_service.updated',
   'critical_service.deleted', 'risk.registered', 'risk.updated',
   // notifications
-  'email.queue',
+  'email.queue', 'notification.create', 'notification.read', 'notification.read-all',
   // code-repository
   'code-repository.app-install-started', 'code-repository.app-install-refused', 'code-repository.connected',
   'code-repository.reconfigured', 'code-repository.disconnected', 'code-repository.assigned',
@@ -171,7 +174,8 @@ const RECORDED_ACTIONS = [
 const RECORDED_ENTITIES = [
   'tenant', 'invitation', 'member', 'provider_credential', 'job', 'organization', 'applicability',
   'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
-  'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant',
+  'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant', 'ai-request',
+  'roadmap', 'notification',
 ]
 
 describe('every recorded action and entity has a label (#24)', () => {
@@ -185,6 +189,14 @@ describe('every recorded action and entity has a label (#24)', () => {
 
   it('names the assessment steps in plain words', () => {
     expect(actionLabel('assessment.submitted')).toBe('Submeteu a avaliação')
+  })
+
+  it('names the roadmap and the assessment validation', () => {
+    expect(actionLabel('roadmap.generate')).toBe('Preparou o roadmap a partir da avaliação')
+    expect(actionLabel('roadmap.action.propose')).toBe('Propôs uma nova ação para o roadmap')
+    expect(actionLabel('assessment.validate')).toBe('Validou os resultados e o roadmap')
+    expect(entityLabel('roadmap')).toBe('Roadmap')
+    expect(actionLabel('roadmap.not-recorded-yet')).toBe('Outra alteração')
   })
 })
 
