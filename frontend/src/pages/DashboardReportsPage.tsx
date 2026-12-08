@@ -6,6 +6,7 @@ import { Badge, buttonClass, Card, ErrorState, Eyebrow, PageHeader, SkeletonRows
 import { NIS2_LABEL, type HomeState, type ScopeSummary } from '../home/homeState'
 import { useHomeData } from '../home/useHomeData'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
+import { ConsultantNextSteps } from '../home/ConsultantNextSteps'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -109,12 +110,14 @@ function Nis2Card({ scope }: { scope: ScopeSummary }) {
   )
 }
 
-function HomeBody({ header, step, fallback, validated }: {
+function HomeBody({ header, step, fallback, validated, children }: {
   header: ReactNode
   step: (state: HomeState) => Step
   fallback: Step
   /** What to show under the step once some assessment is validated (the compliance dashboard, #4). */
   validated?: ReactNode
+  /** Under the step, whatever the state (the consultant's steps for the client, #21). */
+  children?: ReactNode
 }) {
   const data = useHomeData()
   if (data.error) return <>{header}<ErrorState error={data.error} onRetry={data.refetch} /></>
@@ -126,6 +129,7 @@ function HomeBody({ header, step, fallback, validated }: {
         <StepCard step={data.state ? step(data.state) : fallback} />
         <Nis2Card scope={data.scope} />
       </div>
+      {children}
       {data.validated && validated}
     </>
   )
@@ -146,6 +150,8 @@ export function ConsultantOverviewPage() {
         title: 'Sem acesso à avaliação deste cliente',
         body: 'Sem acesso à avaliação não é possível mostrar o ponto de situação.',
       }}
-    />
+    >
+      <ConsultantNextSteps />
+    </HomeBody>
   )
 }
