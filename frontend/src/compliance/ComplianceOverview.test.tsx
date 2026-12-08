@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
-import { ClientHomePage, ConsultantOverviewPage } from '../pages/DashboardReportsPage'
+import { ClientHomePage } from '../pages/ClientHomePage'
+import { ConsultantOverviewPage } from '../pages/DashboardReportsPage'
+import { ASSETS_COUNT_PATH, CONSULTANTS_PATH, MEMBERS_PATH, TASKS_PATH } from '../home/useClientHomeData'
 import { roadmapPath, ROADMAPS_PATH, SUMMARY_PATH, TOP_RISKS_PATH, type ClientDashboard } from './compliance'
 
 const NIS2 = { framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }
@@ -65,6 +67,11 @@ function renderHome(
     [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }],
     [NIS2_ROADMAP]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,
+    // The client home's checklist and context (dashboard-reports#22).
+    [ASSETS_COUNT_PATH]: () => ({ items: [], page: 0, pageSize: 1, total: 0 }),
+    [MEMBERS_PATH]: () => [],
+    [TASKS_PATH]: () => [],
+    [CONSULTANTS_PATH]: () => [],
     ...answers,
   }
   const api = vi.fn(async (path: string) => {
@@ -126,7 +133,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('before validation shows no dashboard and asks for none of its data', async () => {
     const api = renderHome('evaluated')
 
-    expect(await screen.findByText('A aguardar validação')).toBeTruthy()
+    expect(await screen.findByText('Submetida para validação')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
     expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAPS_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
   })
@@ -134,7 +141,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('without dashboard:read (an analyst) there is no dashboard', async () => {
     const api = renderHome('validated', {}, (resource) => resource !== 'dashboard')
 
-    expect(await screen.findByText('O seu plano de ação está pronto')).toBeTruthy()
+    expect(await screen.findByText('Resultados e plano de ação validados')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
     expect(asked(api, SUMMARY_PATH)).toBe(false)
   })
