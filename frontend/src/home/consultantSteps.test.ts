@@ -7,9 +7,11 @@ const VALIDATED: HomeState = { kind: 'validated', assessmentId: 'a1', updatedAt:
 
 const risk = (level: RiskFact['level'], actionIds: string[] = [], assetId: string | null = null): RiskFact => ({ level, actionIds, assetId })
 
+const assets = (...ids: string[]) => ({ ids, complete: true })
+
 const facts = (overrides: Partial<ConsultantFacts> = {}): ConsultantFacts => ({
   state: WAITING,
-  criticalAssets: [],
+  criticalAssets: assets(),
   risks: { items: [], complete: true },
   ...overrides,
 })
@@ -56,7 +58,7 @@ describe('consultantSteps (dashboard-reports#21)', () => {
 
   describe('risks on the critical assets', () => {
     it('counts the critical assets with a risk and offers a risk on the first one without', () => {
-      const s = step(facts({ criticalAssets: ['srv', 'erp', 'nas'], risks: { items: [risk('high', [], 'erp')], complete: true } }), 'critical-assets')
+      const s = step(facts({ criticalAssets: assets('srv', 'erp', 'nas'), risks: { items: [risk('high', [], 'erp')], complete: true } }), 'critical-assets')
       expect(s).toMatchObject({
         done: false,
         hint: '1 de 3 ativos de criticidade alta já têm riscos.',
@@ -65,17 +67,36 @@ describe('consultantSteps (dashboard-reports#21)', () => {
     })
 
     it('is done when every critical asset has a risk', () => {
-      const s = step(facts({ criticalAssets: ['srv'], risks: { items: [risk('low', [], 'srv')], complete: true } }), 'critical-assets')
+      const s = step(facts({ criticalAssets: assets('srv'), risks: { items: [risk('low', [], 'srv')], complete: true } }), 'critical-assets')
       expect(s).toMatchObject({ done: true, hint: 'O ativo de criticidade alta já tem riscos.' })
     })
 
     it('says so for a single critical asset without risks', () => {
-      expect(step(facts({ criticalAssets: ['srv'] }), 'critical-assets')?.hint).toBe('O ativo de criticidade alta ainda não tem riscos.')
+      expect(step(facts({ criticalAssets: assets('srv') }), 'critical-assets')?.hint).toBe('O ativo de criticidade alta ainda não tem riscos.')
     })
 
     it('without critical assets, a register with risks is enough', () => {
       expect(step(facts(), 'critical-assets')).toMatchObject({ done: false, hint: 'Ainda não há ativos de criticidade alta no inventário.', action: { to: 'risks?new=1' } })
       expect(step(facts({ risks: { items: [risk('low')], complete: true } }), 'critical-assets')?.done).toBe(true)
+    })
+
+    it('is never done with part of the inventory: a critical asset on a page not read may have no risk', () => {
+      const s = step(facts({ criticalAssets: { ids: ['srv'], complete: false }, risks: { items: [risk('low', [], 'srv')], complete: true } }), 'critical-assets')
+      expect(s).toMatchObject({ done: false, hint: 'Há demasiados ativos ou riscos para contar aqui. Confirme na lista de riscos.' })
+    })
+
+    it('with part of the register, names no asset, since its risk may be on a page not read', () => {
+      const s = step(facts({ criticalAssets: assets('srv', 'erp'), risks: { items: [risk('high', [], 'erp')], complete: false } }), 'critical-assets')
+      expect(s).toMatchObject({
+        done: false,
+        hint: 'Há demasiados ativos ou riscos para contar aqui. Confirme na lista de riscos.',
+        action: { to: 'risks?new=1' },
+      })
+    })
+
+    it('is still done with part of the register when every critical asset has a risk in it', () => {
+      const s = step(facts({ criticalAssets: assets('srv'), risks: { items: [risk('high', [], 'srv')], complete: false } }), 'critical-assets')
+      expect(s).toMatchObject({ done: true, hint: 'O ativo de criticidade alta já tem riscos.' })
     })
 
     it('is left out without the assets (no asset:read, loading or failed)', () => {

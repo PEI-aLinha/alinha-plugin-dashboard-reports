@@ -18,9 +18,12 @@ export interface RiskFact {
 
 export interface ConsultantFacts {
   state: HomeState | null
-  /** Ids of the client's assets of high criticality; null without `asset:read`, while loading or after a failure. */
-  criticalAssets: readonly string[] | null
-  /** The register; null without `risk:read`, while loading or after a failure. */
+  /**
+   * Ids of the client's assets of high criticality, and whether that is all of them (one page of the inventory);
+   * null without `asset:read`, while loading or after a failure.
+   */
+  criticalAssets: { ids: readonly string[]; complete: boolean } | null
+  /** The register, and whether that is all of it (one page); null without `risk:read`, while loading or after a failure. */
   risks: { items: readonly RiskFact[]; complete: boolean } | null
 }
 
@@ -56,15 +59,22 @@ export function consultantSteps(facts: ConsultantFacts): ConsultantStep[] {
   const steps: ConsultantStep[] = []
 
   if (criticalAssets && risks) {
-    const uncovered = criticalAssets.filter((id) => !risks.items.some((r) => r.assetId === id))
-    const covered = criticalAssets.length - uncovered.length
+    const { ids } = criticalAssets
+    const uncovered = ids.filter((id) => !risks.items.some((r) => r.assetId === id))
+    const covered = ids.length - uncovered.length
+    // Without critical assets there is nothing to cover: a register with risks is enough. Part of the inventory never
+    // tells "done" (an asset on a page not read may have no risk). Part of the register still does: reading more risks
+    // only covers more assets. But then an asset that looks uncovered may have a risk on a page not read, so the link
+    // names no asset and the hint gives no count.
+    const done = criticalAssets.complete && (ids.length > 0 ? uncovered.length === 0 : risks.items.length > 0)
+    const exact = done || (criticalAssets.complete && risks.complete)
+    const first = risks.complete ? uncovered[0] : undefined
     steps.push({
       id: 'critical-assets',
       label: 'Registar riscos sobre os ativos críticos',
-      hint: criticalAssetsHint(criticalAssets.length, covered),
-      // Without critical assets there is nothing to cover: a register with risks is enough.
-      done: criticalAssets.length > 0 ? uncovered.length === 0 : risks.items.length > 0,
-      action: { label: 'Registar risco', to: uncovered[0] ? `${RISKS_PATH_IN_AREA}?new=1&asset=${uncovered[0]}` : `${RISKS_PATH_IN_AREA}?new=1` },
+      hint: exact ? criticalAssetsHint(ids.length, covered) : 'Há demasiados ativos ou riscos para contar aqui. Confirme na lista de riscos.',
+      done,
+      action: { label: 'Registar risco', to: first ? `${RISKS_PATH_IN_AREA}?new=1&asset=${first}` : `${RISKS_PATH_IN_AREA}?new=1` },
     })
   }
 

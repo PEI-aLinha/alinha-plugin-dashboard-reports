@@ -21,14 +21,16 @@ export const RISKS_PATH = '/risk-assets/risks?page=0&pageSize=100'
  */
 function useStepSources(reviewing: boolean) {
   const { can } = useHost()
-  const assets = useApiQuery<{ items: Asset[] }>([...KEY, 'critical-assets'], CRITICAL_ASSETS_PATH, {
+  const assets = useApiQuery<{ items: Asset[]; total: number }>([...KEY, 'critical-assets'], CRITICAL_ASSETS_PATH, {
     enabled: reviewing && can('asset', 'read'),
   })
   const risks = useApiQuery<{ items: Risk[]; total: number }>([...KEY, 'risks'], RISKS_PATH, {
     enabled: reviewing && can('risk', 'read'),
   })
   return {
-    criticalAssets: assets.data ? assets.data.items.map((a) => a.id) : null,
+    criticalAssets: assets.data
+      ? { ids: assets.data.items.map((a) => a.id), complete: assets.data.total <= assets.data.items.length }
+      : null,
     risks: risks.data
       ? { items: risks.data.items, complete: risks.data.total <= risks.data.items.length }
       : null,
