@@ -176,6 +176,23 @@ describe('risks, assets and their roadmap links (#20)', () => {
     expect(text).not.toContain(ACTION_A)
   })
 
+  it('says the status a risk moved to, by a status change or by a new treatment (risk-assets#19)', () => {
+    expect(actionLabel('risk.status-changed')).toBe('Mudou o estado de um risco')
+    expect(detailsText({ action: 'risk.status-changed', details: { from: 'in_treatment', to: 'treated' } })).toBe(
+      'O estado passou para tratado.',
+    )
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['treatment'], from: 'treated', to: 'accepted' } })).toBe(
+      'Mudou: tratamento. O estado passou para aceite.',
+    )
+    expect(detailsText({ action: 'risk.updated', details: { changed: ['reviewMonths', 'residual', 'description'] } })).toBe(
+      'Mudou: próxima revisão, risco residual e descrição.',
+    )
+    // A status this page does not know yet is not shown as its code.
+    expect(detailsText({ action: 'risk.status-changed', details: { from: 'open', to: 'someday' } })).toBe('O estado mudou.')
+    // Only risk entries: `to` means nothing elsewhere.
+    expect(detailsText({ action: 'asset.updated', details: { to: 'treated' } })).toBeNull()
+  })
+
   it('reads an older risk entry, which only says "actions" changed, as a change to its roadmap actions', () => {
     expect(detailsText({ action: 'risk.updated', details: { changed: ['actions'] } })).toBe('Mudou: ações do roadmap.')
   })
@@ -229,6 +246,15 @@ const RECORDED_ACTIONS = [
   // risk-assets
   'asset.created', 'asset.updated', 'asset.deleted', 'critical_service.created', 'critical_service.updated',
   'critical_service.deleted', 'risk.registered', 'risk.updated',
+  // risk-assets, once risk-assets#45 merges
+  'risk.status-changed',
+  // assessment, once assessment#66 merges
+  'roadmap.ai_suggestion.create', 'roadmap.ai_suggestion.accepted', 'roadmap.ai_suggestion.rejected',
+  'roadmap.ai_suggestion.discard',
+  // core: the assistant's conversations (alinha#353)
+  'assistant.conversation-created', 'assistant.conversation-renamed', 'assistant.conversation-deleted',
+  'assistant.message-sent', 'assistant.message-answered', 'assistant.conversation-reviewed',
+  'assistant.conversations-expired',
   // notifications
   'email.queue', 'notification.create', 'notification.read', 'notification.read-all',
   // code-repository
@@ -246,7 +272,9 @@ const RECORDED_ENTITIES = [
   'tenant', 'invitation', 'member', 'provider_credential', 'job', 'organization', 'applicability',
   'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
   'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant', 'ai-request',
-  'roadmap', 'notification',
+  'roadmap', 'notification', 'conversation',
+  // assessment, once assessment#66 merges
+  'ai_suggestion', 'ai_suggestion_item',
 ]
 
 describe('every recorded action and entity has a label (#24)', () => {
@@ -260,6 +288,13 @@ describe('every recorded action and entity has a label (#24)', () => {
 
   it('names the assessment steps in plain words', () => {
     expect(actionLabel('assessment.submitted')).toBe('Submeteu a avaliação')
+  })
+
+  it('names the AI suggestions for the roadmap and the assistant conversations', () => {
+    expect(actionLabel('roadmap.ai_suggestion.accepted')).toBe('Aceitou uma sugestão da IA para o roadmap')
+    expect(actionLabel('assistant.message-sent')).toBe('Fez uma pergunta ao assistente')
+    expect(entityLabel('conversation')).toBe('Conversas com o assistente')
+    expect(entityLabel('ai_suggestion_item')).toBe('Decisões sobre sugestões da IA')
   })
 
   it('names the roadmap and the assessment validation', () => {

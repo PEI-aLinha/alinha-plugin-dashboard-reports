@@ -48,6 +48,11 @@ const ACTIONS: Record<string, string> = {
   // Roadmap (assessment plugin)
   'roadmap.generate': 'Preparou o roadmap a partir da avaliação',
   'roadmap.action.propose': 'Propôs uma nova ação para o roadmap',
+  // The AI's suggested order (assessment#66): the consultant asks for it and decides each item.
+  'roadmap.ai_suggestion.create': 'Pediu à IA uma ordem para as ações do roadmap',
+  'roadmap.ai_suggestion.accepted': 'Aceitou uma sugestão da IA para o roadmap',
+  'roadmap.ai_suggestion.rejected': 'Rejeitou uma sugestão da IA para o roadmap',
+  'roadmap.ai_suggestion.discard': 'Pôs de lado as sugestões da IA para pedir outras',
   // Assets, critical services and risks
   'asset.created': 'Juntou um ativo',
   'asset.updated': 'Alterou um ativo',
@@ -57,6 +62,7 @@ const ACTIONS: Record<string, string> = {
   'critical_service.deleted': 'Apagou um serviço crítico',
   'risk.registered': 'Registou um risco',
   'risk.updated': 'Alterou um risco',
+  'risk.status-changed': 'Mudou o estado de um risco',
   // Notifications
   'email.queue': 'Enviou um email',
   'notification.create': 'Enviou um aviso na plataforma',
@@ -89,6 +95,14 @@ const ACTIONS: Record<string, string> = {
   'ai.assistant-rejected': 'O assistente não deu uma resposta válida',
   'ai.draft.requested': 'Pediu uma proposta à IA',
   'ai.draft.failed': 'A IA não conseguiu preparar a proposta',
+  // The assistant's conversations (alinha#353): what happened, never what was asked or answered.
+  'assistant.conversation-created': 'Começou uma conversa com o assistente',
+  'assistant.conversation-renamed': 'Mudou o nome de uma conversa com o assistente',
+  'assistant.conversation-deleted': 'Apagou uma conversa com o assistente',
+  'assistant.message-sent': 'Fez uma pergunta ao assistente',
+  'assistant.message-answered': 'O assistente respondeu',
+  'assistant.conversation-reviewed': 'Reviu uma resposta do assistente',
+  'assistant.conversations-expired': 'Foram apagadas conversas antigas com o assistente',
 }
 
 /** Entity types, for the "Sobre" column and the filter. */
@@ -114,6 +128,9 @@ export const ENTITY_TYPES: Record<string, string> = {
   'ai-request': 'Pedidos à IA',
   roadmap: 'Roadmap',
   notification: 'Avisos',
+  conversation: 'Conversas com o assistente',
+  ai_suggestion: 'Sugestões da IA',
+  ai_suggestion_item: 'Decisões sobre sugestões da IA',
 }
 
 /**
@@ -166,6 +183,17 @@ const FIELDS: Record<string, string> = {
   acceptanceJustification: 'justificação da aceitação',
   plainLanguage: 'frase para a empresa',
   actions: 'ações do roadmap',
+  reviewMonths: 'próxima revisão',
+  residual: 'risco residual',
+}
+
+/** Risk statuses in `details.from`/`details.to` (risk-assets#19), as the risk register names them. */
+const RISK_STATUSES: Record<string, string> = {
+  open: 'por tratar',
+  in_treatment: 'em tratamento',
+  treated: 'tratado',
+  accepted: 'aceite',
+  archived: 'arquivado',
 }
 
 
@@ -230,6 +258,7 @@ export function detailsText(event: Pick<AuditEventDto, 'action' | 'details'>): s
     linked > 0 ? `Ligado a ${actionCount(linked)} do roadmap.` : null,
     added > 0 ? `Ligou o risco a ${actionCount(added)} do roadmap.` : null,
     removed > 0 ? `Desligou ${actionCount(removed)} do roadmap.` : null,
+    riskStatusText(event),
   ].filter((s): s is string => s !== null)
   if (sentences.length > 0) return sentences.join(' ')
   // Never the provider's id: one this page does not know yet reads "outro fornecedor" (#24).
@@ -238,6 +267,18 @@ export function detailsText(event: Pick<AuditEventDto, 'action' | 'details'>): s
     return `Tarefa: ${JOB_TYPES[details.type] ?? 'outra tarefa'}.`
   }
   return null
+}
+
+/**
+ * "O estado passou para …" when a risk entry moved its status: `risk.status-changed`, or a new treatment on
+ * `risk.updated`. A status this page does not know yet is not named.
+ */
+function riskStatusText(event: Pick<AuditEventDto, 'action' | 'details'>): string | null {
+  if (event.action !== 'risk.status-changed' && event.action !== 'risk.updated') return null
+  const to = event.details.to
+  if (typeof to !== 'string') return null
+  const status = RISK_STATUSES[to]
+  return status ? `O estado passou para ${status}.` : 'O estado mudou.'
 }
 
 /** "Mudou: …" for `details.changed`, or null. [linksNamed]: the roadmap links have their own sentence. */
