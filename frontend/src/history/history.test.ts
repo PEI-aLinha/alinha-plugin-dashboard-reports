@@ -248,7 +248,7 @@ const RECORDED_ACTIONS = [
   'critical_service.deleted', 'risk.registered', 'risk.updated',
   // risk-assets, once risk-assets#45 merges
   'risk.status-changed',
-  // assessment, once assessment#66 merges
+  // assessment: the AI suggestions for the roadmap (assessment#66)
   'roadmap.ai_suggestion.create', 'roadmap.ai_suggestion.accepted', 'roadmap.ai_suggestion.rejected',
   'roadmap.ai_suggestion.discard',
   // core: the assistant's conversations (alinha#353)
@@ -273,7 +273,7 @@ const RECORDED_ENTITIES = [
   'cncs-qualification', 'task', 'assessment', 'asset', 'critical_service', 'risk', 'email',
   'code_repository_connection', 'code_repository_assignment', 'external_surface', 'assistant', 'ai-request',
   'roadmap', 'notification', 'conversation',
-  // assessment, once assessment#66 merges
+  // assessment: the AI suggestions for the roadmap (assessment#66)
   'ai_suggestion', 'ai_suggestion_item',
 ]
 
