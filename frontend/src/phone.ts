@@ -1,4 +1,5 @@
 const SEPARATORS = /[\s.()-]/g
+const TRUNK = /\(0\)/g
 const NATIONAL = /^\d{9}$/
 const PORTUGUESE = /^(?:\+|00)351(\d{9})$/
 
@@ -15,10 +16,14 @@ export function formatPhone(phone: string): string {
   return international ? `+351 ${groups(international[1])}` : phone.trim()
 }
 
-/** A `tel:` link that dials the number from anywhere: a 9-digit Portuguese number gets +351, separators go. */
+/**
+ * A `tel:` link that dials the number from anywhere: a 9-digit Portuguese number gets +351. Only the leading `+` and
+ * the digits before anything else (an extension, a note) are dialled, and a trunk "(0)" is left out, so a number
+ * shown as stored never becomes a different one.
+ */
 export function telHref(phone: string): string {
-  const digits = phone.trim().replace(SEPARATORS, '')
-  if (NATIONAL.test(digits)) return `tel:+351${digits}`
-  const international = PORTUGUESE.exec(digits)
-  return `tel:${international ? `+351${international[1]}` : digits}`
+  const dialled = /^\+?\d+/.exec(phone.trim().replace(TRUNK, '').replace(SEPARATORS, ''))?.[0] ?? ''
+  if (NATIONAL.test(dialled)) return `tel:+351${dialled}`
+  const international = PORTUGUESE.exec(dialled)
+  return `tel:${international ? `+351${international[1]}` : dialled}`
 }

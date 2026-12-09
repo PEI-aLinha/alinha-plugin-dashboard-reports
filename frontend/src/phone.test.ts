@@ -26,4 +26,10 @@ describe('telHref', () => {
   it('dials any other number without its separators', () => {
     expect(telHref('+44 20 7946 0958')).toBe('tel:+442079460958')
   })
+
+  it('leaves out a trunk (0) and anything after the number', () => {
+    expect(telHref('+44 (0)20 7946 0958')).toBe('tel:+442079460958')
+    expect(telHref('234000000 ext. 12')).toBe('tel:+351234000000')
+    expect(telHref('+351 210 000 101 (emergências)')).toBe('tel:+351210000101')
+  })
 })
