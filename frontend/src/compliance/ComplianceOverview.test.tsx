@@ -127,7 +127,7 @@ describe('the compliance dashboard on the client home (#4)', () => {
     const consultant = await card('Contacto para urgências')
     expect(within(consultant).getByText('Marta Sousa')).toBeTruthy()
     expect(within(consultant).getByRole('link', { name: 'marta@alinha.pt' }).getAttribute('href')).toBe('mailto:marta@alinha.pt')
-    expect(within(consultant).getByRole('link', { name: '+351912345678' }).getAttribute('href')).toBe('tel:+351912345678')
+    expect(within(consultant).getByRole('link', { name: '+351 912 345 678' }).getAttribute('href')).toBe('tel:+351912345678')
   })
 
   it('before validation shows no dashboard and asks for none of its data', async () => {
