@@ -7,10 +7,14 @@ import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfoli
 
 const STATUS_LABEL: Record<ClientStatus, string> = {
   attention: 'Precisa de atenção',
-  'not-assessed': 'Sem avaliação',
+  // Not "Sem avaliação": the portfolio only knows evaluated assessments, so this is also a client half-way through one.
+  'not-assessed': 'Sem resultados',
   assessed: 'Avaliado',
   'up-to-date': 'Sem pendentes',
 }
+
+/** Where the client is before its first results (not started, or answering) shows on its own overview. */
+const NOT_ASSESSED_HINT = 'Abra o cliente para ver em que passo está.'
 
 const clientPath = (row: PortfolioRow) => `/portfolio/${encodeURIComponent(row.organization.slug)}`
 
@@ -124,6 +128,7 @@ function StatusCell({ row }: { row: PortfolioRow }) {
     <div className="flex flex-col items-start gap-1">
       <Badge tone={status === 'attention' ? 'dark' : status === 'not-assessed' ? 'outline' : 'neutral'}>{STATUS_LABEL[status]}</Badge>
       {reasons && <span className="text-[0.8125rem] text-ink-soft">{reasons}</span>}
+      {status === 'not-assessed' && <span className="text-[0.8125rem] text-ink-soft">{NOT_ASSESSED_HINT}</span>}
     </div>
   )
 }

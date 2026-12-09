@@ -54,7 +54,9 @@ describe('PortfolioDashboardPage', () => {
     const names = within(table).getAllByRole('link').map((a) => a.textContent)
     expect(names).toEqual(['Beta, S.A.', 'Gama, Lda.', 'Acme, Lda.'])
     expect(within(table).getByText('2 validações pendentes · 1 ação em atraso')).toBeTruthy()
-    expect(within(table).getAllByText('Sem avaliação')).toHaveLength(1)
+    expect(within(table).getAllByText('Sem resultados')).toHaveLength(1)
+    // A client without results may still be answering: the row sends the consultant to its overview, never says "no assessment".
+    expect(within(table).getByText('Abra o cliente para ver em que passo está.')).toBeTruthy()
     expect(within(table).getByText(/80\s?%/)).toBeTruthy()
   })
 
@@ -95,7 +97,7 @@ describe('PortfolioDashboardPage', () => {
     expect(await screen.findByText(/ainda não estão disponíveis/)).toBeTruthy()
     const table = screen.getByRole('table')
     expect(within(table).getAllByRole('link').map((a) => a.textContent)).toEqual(['Acme, Lda.', 'Beta, S.A.', 'Gama, Lda.'])
-    expect(within(table).getAllByText('Sem avaliação')).toHaveLength(3)
+    expect(within(table).getAllByText('Sem resultados')).toHaveLength(3)
     // Not known, so not "0": the cards say so (dashboard-reports#23).
     const card = (label: string) => screen.getByRole('group', { name: label })
     expect(within(card('Precisam de atenção')).getByText('—')).toBeTruthy()

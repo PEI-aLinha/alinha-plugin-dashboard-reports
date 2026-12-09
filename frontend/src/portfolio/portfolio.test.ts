@@ -36,7 +36,7 @@ describe('figures the server cannot know yet', () => {
     expect(attentionReasons(summary('a', { pendingValidations: 1, unavailable: ['overdueActions'] }))).toBe('1 validação pendente')
   })
 
-  it('an evaluated client whose coverage is not known is assessed, not "Sem avaliação"', () => {
+  it('an evaluated client whose coverage is not known is assessed, not "Sem resultados"', () => {
     expect(clientStatus(summary('a', { coverage: null, unavailable: ['coverage'] }))).toBe('up-to-date')
   })
 })
