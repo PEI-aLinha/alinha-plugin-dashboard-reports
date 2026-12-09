@@ -16,6 +16,7 @@ import {
   type FrameworkAction,
   type Risk,
 } from './compliance'
+import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
@@ -222,7 +223,7 @@ function Consultant({ dashboard }: { dashboard: ClientDashboard }) {
       {/* FR34: only when the consultant's account has one; the e-mail is always the fallback. */}
       {emergencyPhone && (
         <p>
-          Telefone de emergência: <a href={`tel:${emergencyPhone}`} className={linkClass}>{emergencyPhone}</a>
+          Telefone de emergência: <a href={telHref(emergencyPhone)} className={linkClass}>{formatPhone(emergencyPhone)}</a>
         </p>
       )}
       {email

@@ -8,6 +8,7 @@ import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
 import { useClientHomeData, type Consultant } from '../home/useClientHomeData'
 import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
+import { formatPhone, telHref } from '../phone'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -72,8 +73,8 @@ function Consultants({ consultants }: { consultants: Consultant[] }) {
           <address className="flex flex-wrap gap-x-5 gap-y-1 text-sm not-italic">
             {c.email && <a href={`mailto:${c.email}`} className={contactLink}><Mail className="size-4 shrink-0" aria-hidden />{c.email}</a>}
             {c.emergencyPhone && (
-              <a href={`tel:${c.emergencyPhone}`} className={contactLink}>
-                <Phone className="size-4 shrink-0" aria-hidden />{c.emergencyPhone}
+              <a href={telHref(c.emergencyPhone)} className={contactLink}>
+                <Phone className="size-4 shrink-0" aria-hidden />{formatPhone(c.emergencyPhone)}
                 <span className="font-normal text-ink-soft">· também para emergências</span>
               </a>
             )}

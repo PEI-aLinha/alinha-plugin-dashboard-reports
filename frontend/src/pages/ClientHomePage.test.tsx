@@ -165,7 +165,7 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     const context = await screen.findByRole('region', { name: 'Contexto' })
     expect(await within(context).findByText('Marta Ferreira')).toBeTruthy()
     expect(within(context).getByRole('link', { name: 'marta@alinha.pt' }).getAttribute('href')).toBe('mailto:marta@alinha.pt')
-    expect(within(context).getByRole('link', { name: /\+351912345678/ }).getAttribute('href')).toBe('tel:+351912345678')
+    expect(within(context).getByRole('link', { name: /\+351 912 345 678/ }).getAttribute('href')).toBe('tel:+351912345678')
     expect(within(context).getByRole('link', { name: 'Entidade importante' }).getAttribute('href')).toBe('/org/acme/organization/scope')
     expect(within(context).getByText('Sugestão indicativa · aguarda o CNCS')).toBeTruthy()
   })
