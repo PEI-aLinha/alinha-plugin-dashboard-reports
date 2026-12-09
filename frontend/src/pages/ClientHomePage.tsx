@@ -6,6 +6,7 @@ import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { clientHero, clientSteps, clientSubtitle, type ClientFacts, type ClientHero } from '../home/clientHome'
 import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
 import { useClientHomeData, type Consultant } from '../home/useClientHomeData'
+import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
@@ -93,7 +94,7 @@ export function ClientHomePage() {
   const data = useHomeData()
   const extras = useClientHomeData(data.validated)
   const header = (subtitle: string) => <PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />
-  const fallbackSubtitle = organization ? `O ponto de situação de ${organization.name}.` : clientSubtitle(null)
+  const fallbackSubtitle = organization ? endSentence(`O ponto de situação de ${organization.name}`) : clientSubtitle(null)
 
   if (data.error) return <>{header(fallbackSubtitle)}<ErrorState error={data.error} onRetry={data.refetch} /></>
   if (data.isPending || !data.scope) return <>{header(fallbackSubtitle)}<SkeletonRows rows={3} label="A carregar o ponto de situação…" /></>

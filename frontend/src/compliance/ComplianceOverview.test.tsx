@@ -303,7 +303,8 @@ describe('the compliance dashboard on the client home (#4)', () => {
   it('a newer draft (a reassessment or another framework) keeps the validated dashboard', async () => {
     renderHome({ items: [assessment('validated', 0), assessment('draft', 1, 'soc-cmm')] })
 
-    expect(await screen.findByText('Continuar avaliação')).toBeTruthy()
+    // The draft has every question answered, so the card asks to submit it (alinha#44).
+    expect(await screen.findByText('Rever e submeter')).toBeTruthy()
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
 

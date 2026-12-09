@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, ClipboardCheck, Clock, Compass } from 'lucide
 import { formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, buttonClass, Card, ErrorState, Eyebrow, PageHeader, SkeletonRows } from '@alinha/ui'
 import { NIS2_LABEL, type HomeState, type ScopeSummary } from '../home/homeState'
+import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { ConsultantNextSteps } from '../home/ConsultantNextSteps'
@@ -138,7 +139,7 @@ function HomeBody({ header, step, fallback, validated, children }: {
 /** Consultant overview of one client (`/portfolio/:org/dashboard`): the client's state and what is pending. */
 export function ConsultantOverviewPage() {
   const { organization, can } = useHost()
-  const subtitle = organization ? `Ponto de situação de ${organization.name}.` : 'Ponto de situação deste cliente.'
+  const subtitle = organization ? endSentence(`Ponto de situação de ${organization.name}`) : 'Ponto de situação deste cliente.'
   return (
     <HomeBody
       header={<PageHeader title="Visão geral" subtitle={subtitle} />}

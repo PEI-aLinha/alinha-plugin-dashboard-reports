@@ -56,6 +56,8 @@ describe('ConsultantOverviewPage (dashboard-reports#22)', () => {
   it('a submitted assessment is a pending validation for the consultant', async () => {
     renderAt(answering(scope(true), [assessment('submitted')]))
     expect(await screen.findByText('Validação pendente')).toBeTruthy()
+    // "Acme, Lda." already ends the sentence: never "Lda.." (alinha#44).
+    expect(screen.getByText('Ponto de situação de Acme, Lda.')).toBeTruthy()
     expect((screen.getByRole('link', { name: /Ver rastreabilidade/ })).getAttribute('href')).toBe('/portfolio/acme/traceability')
   })
 
