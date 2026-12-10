@@ -52,7 +52,7 @@ function consultantStep(state: HomeState): Step {
         eyebrow: 'Validação pendente',
         title: 'O cliente submeteu a avaliação',
         body: `Submetida a ${formatDate(state.updatedAt)}. Reveja os resultados e valide o plano de ação.`,
-        action: { label: 'Ver rastreabilidade', to: sibling('traceability') },
+        action: { label: 'Rever e validar', to: sibling('assessment/review') },
       }
     case 'validated':
       return {

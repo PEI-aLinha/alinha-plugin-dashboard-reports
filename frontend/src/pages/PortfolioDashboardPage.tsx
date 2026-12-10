@@ -89,7 +89,7 @@ export function PortfolioDashboardPage() {
       <div className="mb-6 flex flex-wrap gap-4">
         <Stat label="Clientes" value={formatNumber(rows.length)} />
         <Stat label="Precisam de atenção" value={formatNumber(needAttention)} />
-        <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Planos sugeridos por IA à espera da sua validação." />
+        <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Avaliações submetidas à espera da sua validação." />
       </div>
       <DataTable
         data={rows}

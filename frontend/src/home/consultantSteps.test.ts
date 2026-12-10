@@ -104,10 +104,12 @@ describe('consultantSteps (dashboard-reports#21)', () => {
     })
   })
 
-  it('the validation is done once the latest assessment is validated, with no link (no roadmap page yet)', () => {
+  it('a submitted assessment links to the review screen, and validation closes the step', () => {
     const open = step(facts(), 'validate')
     expect(open?.done).toBe(false)
-    expect(open?.action).toBeUndefined()
-    expect(step(facts({ state: VALIDATED }), 'validate')?.done).toBe(true)
+    expect(open?.action).toEqual({ label: 'Rever', to: 'assessment/review' })
+    const done = step(facts({ state: VALIDATED }), 'validate')
+    expect(done?.done).toBe(true)
+    expect(done?.action).toBeUndefined()
   })
 })

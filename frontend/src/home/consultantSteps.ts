@@ -38,6 +38,7 @@ export interface ConsultantStep {
 }
 
 export const RISKS_PATH_IN_AREA = 'risks'
+export const REVIEW_PATH_IN_AREA = 'assessment/review'
 
 /** The steps apply once the client has submitted: before that, the overview's card says what the client is doing. */
 const reviewing = (state: HomeState | null): state is Extract<HomeState, { kind: 'waiting' | 'validated' }> =>
@@ -95,9 +96,11 @@ export function consultantSteps(facts: ConsultantFacts): ConsultantStep[] {
 
   steps.push({
     id: 'validate',
-    label: 'Validar o roadmap',
+    label: 'Rever e validar a avaliação',
     hint: 'Depois disto o cliente vê os resultados, o plano de ação e os riscos.',
     done: state.kind === 'validated',
+    // Only once there is something to review: before the client submits, the page would be empty.
+    ...(state.kind === 'waiting' ? { action: { label: 'Rever', to: REVIEW_PATH_IN_AREA } } : {}),
   })
   return steps
 }
