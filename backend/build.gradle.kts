@@ -21,6 +21,10 @@ dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.modulith.starter.core)
+    // The board/auditor PDF (dashboard-reports#5): server-side template, no embedded fonts (standard Helvetica).
+    // Pinned here, not in the main repo's version catalogue: a plugin owns its own dependencies, so this repo builds
+    // against the main repo's main without a coordinated change there.
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
 
     testImplementation(libs.spring.boot.starter.test)
     // Integration tests: real core RBAC and tenant resolution (TraceabilityTestApplication)

@@ -19,6 +19,7 @@ jobs:
       plugin-path: plugins/feature/dashboard-reports
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
+      main-ref: feat/5-pdf-report-export   # alinha#383; back to main before merging
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -32,10 +32,11 @@ data class AssessmentWasEvaluated(
     val engineVersion: String? = null,
 ) : ProjectionEvent
 
-/** From assessment's `RoadmapValidated` (assessment#8). */
+/** From assessment's `RoadmapValidated` (assessment#8): [validatedBy] is the consultant's token `sub`. */
 data class RoadmapWasValidated(
     override val tenantId: TenantId,
     val assessmentId: UUID,
+    val validatedBy: String,
     override val occurredAt: Instant,
 ) : ProjectionEvent
 

@@ -68,7 +68,8 @@ class ClientDashboardIntegrationTest {
         coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1",
     ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine)
 
-    private fun validated(assessment: UUID, at: Instant, tenant: TenantId = client) = RoadmapWasValidated(tenant, assessment, at)
+    private fun validated(assessment: UUID, at: Instant, tenant: TenantId = client) =
+        RoadmapWasValidated(tenant, assessment, "sub-marta", at)
 
     private fun collected(provider: String, outcome: EvidenceOutcome, at: Instant, tenant: TenantId = client) =
         EvidenceWasCollected(tenant, provider, UUID.randomUUID(), setOf("PR.SP-4-S"), outcome, EvidenceStrength.TECHNICALLY_VERIFIED, at)

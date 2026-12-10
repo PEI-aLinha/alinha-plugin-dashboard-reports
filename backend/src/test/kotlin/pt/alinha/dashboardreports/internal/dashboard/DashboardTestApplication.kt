@@ -15,6 +15,10 @@ import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
+import pt.alinha.core.audit.internal.AuditActor
+import pt.alinha.core.audit.internal.AuditEventEntity
+import pt.alinha.core.audit.internal.JpaAuditTrail
+import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.identity.DisplayName
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
@@ -31,18 +35,31 @@ import pt.alinha.core.tenant.internal.TenantWebConfig
 import pt.alinha.dashboardreports.DashboardReportsPlugin
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentSummaryEntity
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentSummaryRepository
+import pt.alinha.dashboardreports.internal.readmodel.ComplianceSummaryQuery
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
+import pt.alinha.dashboardreports.internal.report.ComplianceReportPdf
+import pt.alinha.dashboardreports.internal.report.ComplianceReportQuery
+import pt.alinha.dashboardreports.internal.report.ComplianceReportService
 import pt.alinha.dashboardreports.internal.web.ClientDashboardController
+import pt.alinha.dashboardreports.internal.web.ReportController
+import pt.alinha.dashboardreports.internal.web.ReportProblems
+import pt.alinha.organization.api.AddressView
+import pt.alinha.organization.api.ContactsView
+import pt.alinha.organization.api.OrganizationApi
+import pt.alinha.organization.api.OrganizationProfileView
+import pt.alinha.organization.api.PermanentContactView
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The dashboard endpoint with the core's real RBAC, tenant resolution and tenant filter; the JWT decoder and the two
- * identity-provider reads are fakes. Token value: `<role>.<sub>.<tenant>[~<tenant>...]`, as in the portfolio tests.
+ * The dashboard and report endpoints with the core's real RBAC, tenant resolution, tenant filter and audit trail; the
+ * JWT decoder and the identity-provider reads are fakes. Token value: `<role>.<sub>.<tenant>[~<tenant>...]`, as in the
+ * portfolio tests.
  */
 @SpringBootConfiguration
 @EnableAutoConfiguration
-@EntityScan(basePackageClasses = [AssessmentSummaryEntity::class])
+@EntityScan(basePackageClasses = [AssessmentSummaryEntity::class, AuditEventEntity::class])
 @EnableJpaRepositories(basePackageClasses = [AssessmentSummaryRepository::class])
 @Import(
     SecurityConfig::class, AccessWebConfig::class, RequiresPermissionInterceptor::class,
@@ -50,6 +67,10 @@ import java.util.concurrent.ConcurrentHashMap
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     DashboardReportsPlugin::class, ReadModelProjector::class, ClientDashboardQuery::class, ClientDashboardController::class,
+    CatalogueRegistry::class, AuditActor::class, JpaAuditTrail::class,
+    ComplianceSummaryQuery::class,
+    ComplianceReportQuery::class, ComplianceReportPdf::class, ComplianceReportService::class,
+    ReportController::class, ReportProblems::class,
 )
 class DashboardTestApplication {
     @Bean
@@ -67,6 +88,27 @@ class DashboardTestApplication {
     }
 
     @Bean fun identity(tenants: TenantContext) = FakeIdentity(tenants)
+
+    @Bean fun organizations(tenants: TenantContext) = FakeOrganizations(tenants)
+}
+
+/** The current tenant's organization, as the organization plugin answers it (the report's title). */
+class FakeOrganizations(private val tenants: TenantContext) : OrganizationApi {
+    val names = ConcurrentHashMap<UUID, String>()
+
+    override fun currentProfile(): OrganizationProfileView? {
+        val name = names[tenants.current().value] ?: return null
+        val zero = Instant.parse("2026-01-01T00:00:00Z")
+        return OrganizationProfileView(
+            id = tenants.current().value, version = 0, name = name, nif = "500000000", cae = "62010",
+            sector = "informacao-comunicacao", subsector = null, sectorAnnex = "I", services = "desenvolvimento",
+            employees = 10, turnover = 1_000_000,
+            address = AddressView("Rua Central 1", "3800-000", "Aveiro"),
+            contacts = ContactsView("234000000", "geral@empresa.pt"),
+            permanentContact = PermanentContactView("Ana", "234000000"),
+            domain = "empresa.pt", registeredAt = zero, updatedAt = zero,
+        )
+    }
 }
 
 /**

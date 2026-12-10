@@ -16,6 +16,8 @@ data class FrameworkSummary(
     val evaluatedAt: Instant,
     val validated: Boolean,
     val validatedAt: Instant?,
+    /** The validating consultant's token `sub` (the PDF report names them, #5); null before validation. */
+    val validatedBy: String? = null,
     /** The Compliance Engine's coverage (0..1) and controls not compliant; null when not known. */
     val coverage: Double? = null,
     val openGaps: Int? = null,
@@ -73,11 +75,18 @@ class ComplianceSummaryQuery(
      * shows once its evaluation does.
      */
     private fun latestPerFramework(): List<FrameworkSummary> =
-        assessments.latestPerFramework().map { latest ->
-            FrameworkSummary(
-                latest.framework!!, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
-                validated = latest.validatedAt != null, validatedAt = latest.validatedAt,
-                coverage = latest.coverage, openGaps = latest.openGaps,
-            )
-        }
+        assessments.latestPerFramework().map(::summaryOf)
+
+    /**
+     * The frameworks whose current results the consultant validated, with who validated them (the organization's
+     * dashboard and the PDF report, #4, #5). A newer evaluation still under review is left out.
+     */
+    @Transactional(readOnly = true)
+    fun validatedFrameworks(): List<FrameworkSummary> = assessments.latestValidatedPerFramework().map(::summaryOf)
+
+    private fun summaryOf(latest: AssessmentSummaryEntity) = FrameworkSummary(
+        latest.framework!!, latest.assessmentId, latest.catalogueVersion!!, latest.evaluatedAt!!,
+        validated = latest.validatedAt != null, validatedAt = latest.validatedAt, validatedBy = latest.validatedBy,
+        coverage = latest.coverage, openGaps = latest.openGaps,
+    )
 }

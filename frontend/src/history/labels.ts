@@ -45,6 +45,8 @@ const ACTIONS: Record<string, string> = {
   'assessment.submitted': 'Submeteu a avaliação',
   'assessment.evaluated': 'A avaliação foi analisada',
   'assessment.validate': 'Validou os resultados e o roadmap',
+  // Dashboard & Reports: the board/auditor PDF (dashboard-reports#5).
+  'report.export': 'Exportou o relatório em PDF',
   // Roadmap (assessment plugin)
   'roadmap.generate': 'Preparou o roadmap a partir da avaliação',
   'roadmap.action.propose': 'Propôs uma nova ação para o roadmap',

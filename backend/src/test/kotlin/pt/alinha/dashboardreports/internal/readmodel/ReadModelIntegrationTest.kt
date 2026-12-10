@@ -5,10 +5,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.EvidenceOutcome
@@ -18,6 +16,7 @@ import pt.alinha.pluginapi.EvidenceStrength
 import pt.alinha.pluginapi.TenantId
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Executors
 
 private val T0: Instant = Instant.parse("2026-11-20T10:00:00Z")
 
@@ -25,6 +24,9 @@ private val T0: Instant = Instant.parse("2026-11-20T10:00:00Z")
 @SpringBootTest(classes = [ReadModelTestApplication::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class ReadModelIntegrationTest {
     companion object {
+        /** How long one delivery holds a row, so the other one has to wait for the lock. */
+        private const val HOLD_MS = 300L
+
         @DynamicPropertySource
         @JvmStatic
         fun properties(registry: DynamicPropertyRegistry) = ReadModelDatabase.register(registry)
@@ -43,8 +45,8 @@ class ReadModelIntegrationTest {
 
     private fun evaluated(at: Instant = T0, tenant: TenantId = this.tenant) =
         AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, at)
-    private fun validated(at: Instant = T0.plusSeconds(3600)) =
-        RoadmapWasValidated(tenant, assessment, at)
+    private fun validated(at: Instant = T0.plusSeconds(3600), by: String = "sub-marta") =
+        RoadmapWasValidated(tenant, assessment, by, at)
     private fun risk(id: UUID = UUID.randomUUID(), at: Instant = T0) = RiskWasRegistered(tenant, id, at)
     private fun collected(
         outcome: EvidenceOutcome,
@@ -59,6 +61,10 @@ class ReadModelIntegrationTest {
         tenants.runAs(as_) { tx.executeWithoutResult { events.forEach(projector::apply) } }
 
     private fun summary(of: TenantId = tenant) = tenants.runAs(of) { query.summary() }
+
+    private fun storedValidator() = tenants.runAs(tenant) {
+        tx.execute { assessments.findOneByAssessmentId(assessment)?.validatedBy }
+    }
 
     /** Nothing reads `engine_version` yet, so the test reads the row. */
     private fun storedEngineVersion() = tenants.runAs(tenant) {
@@ -135,6 +141,16 @@ class ReadModelIntegrationTest {
         }
         assertThat(outOfOrder.frameworks.single().validated).isTrue()
         assertThat(summary(other).frameworks).isEqualTo(outOfOrder.frameworks)
+    }
+
+    @Test
+    fun `a validation stores who validated, and two of the same instant keep the lowest subject`() {
+        deliver(evaluated(), validated(by = "sub-rui"))
+        assertThat(storedValidator()).isEqualTo("sub-rui")
+
+        deliver(validated(by = "sub-ana"))
+
+        assertThat(storedValidator()).isEqualTo("sub-ana")
     }
 
     @Test
@@ -281,26 +297,31 @@ class ReadModelIntegrationTest {
     }
 
     @Test
-    fun `a stale delivery fails instead of overwriting a newer one, and its retry changes nothing`() {
+    fun `a concurrent delivery of the same row waits for it and the newest collection still lands`() {
         deliver(collected(SATISFIED, T0))
         val older = collected(SATISFIED, T0.plusSeconds(60))
         val newer = collected(NOT_SATISFIED, T0.plusSeconds(120))
-        val otherThread = TransactionTemplate(tx.transactionManager!!).apply {
-            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
-        }
+        val pool = Executors.newFixedThreadPool(2)
 
-        // The older delivery loads the row and passes the "newer than" check; before it commits, a delivery of the
-        // newer event (its own transaction, as on another thread) commits first. Without @Version the older one would
-        // then overwrite it and the summary would show a satisfied control after the failed check.
-        assertThrows<OptimisticLockingFailureException> {
-            tenants.runAs(tenant) {
-                tx.executeWithoutResult {
-                    projector.apply(older)
-                    otherThread.executeWithoutResult { projector.apply(newer) }
+        try {
+            // This delivery holds the row (its own transaction, as on another thread) while the next one arrives.
+            val holding = pool.submit {
+                tenants.runAs(tenant) {
+                    tx.executeWithoutResult {
+                        projector.apply(older)
+                        Thread.sleep(HOLD_MS)
+                    }
                 }
             }
+            Thread.sleep(HOLD_MS / 3)
+            val waiting = pool.submit { tenants.runAs(tenant) { tx.executeWithoutResult { projector.apply(newer) } } }
+
+            // Neither fails: the second waits for the lock and then applies its event to the committed row.
+            holding.get()
+            waiting.get()
+        } finally {
+            pool.shutdownNow()
         }
-        deliver(older) // the event publication registry delivers it again
 
         assertThat(summary().evidence.notSatisfied).isEqualTo(1)
         assertThat(summary().evidence.satisfied).isZero()
