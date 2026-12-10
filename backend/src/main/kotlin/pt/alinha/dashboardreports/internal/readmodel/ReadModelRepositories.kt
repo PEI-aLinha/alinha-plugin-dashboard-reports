@@ -1,5 +1,7 @@
 package pt.alinha.dashboardreports.internal.readmodel
 
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.Repository
@@ -15,6 +17,15 @@ import java.util.UUID
 interface AssessmentSummaryRepository : Repository<AssessmentSummaryEntity, UUID> {
     fun save(entity: AssessmentSummaryEntity): AssessmentSummaryEntity
     fun findOneByAssessmentId(assessmentId: UUID): AssessmentSummaryEntity?
+
+    /**
+     * The same row, locked until the transaction ends ([ReadModelProjector]): a concurrent delivery of the same
+     * assessment waits for whoever holds it and then reads the committed version, instead of both reading it and
+     * racing to commit.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AssessmentSummaryEntity a where a.assessmentId = :assessmentId")
+    fun findLockedByAssessmentId(assessmentId: UUID): AssessmentSummaryEntity?
 
     /** One row per framework: its most recently evaluated assessment, the greatest assessment id on a tie. */
     @Query(
@@ -75,7 +86,11 @@ private const val FROM_LATEST_RUN =
 
 interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
     fun save(entity: EvidenceEntryEntity): EvidenceEntryEntity
-    fun findOneByProviderAndEvidenceId(provider: String, evidenceId: UUID): EvidenceEntryEntity?
+
+    /** The row locked for the projection (see [AssessmentSummaryRepository.findLockedByAssessmentId]). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from EvidenceEntryEntity e where e.provider = :provider and e.evidenceId = :evidenceId")
+    fun findLockedByProviderAndEvidenceId(provider: String, evidenceId: UUID): EvidenceEntryEntity?
 
     @Query("select e from EvidenceEntryEntity e where $FROM_LATEST_RUN")
     fun findCurrent(): List<EvidenceEntryEntity>
@@ -109,6 +124,11 @@ data class ProviderRun(val provider: String, val satisfied: Long, val notSatisfi
 interface ConsultantAssignmentRepository : Repository<ConsultantAssignmentEntity, UUID> {
     fun save(entity: ConsultantAssignmentEntity): ConsultantAssignmentEntity
     fun findFirstBy(): ConsultantAssignmentEntity?
+
+    /** The row locked for the projection (see [AssessmentSummaryRepository.findLockedByAssessmentId]). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ConsultantAssignmentEntity c")
+    fun findLocked(): ConsultantAssignmentEntity?
 
     @Modifying
     @Query("delete from ConsultantAssignmentEntity")

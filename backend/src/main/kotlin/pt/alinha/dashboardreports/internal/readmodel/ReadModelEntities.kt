@@ -22,9 +22,10 @@ import java.util.UUID
  * instant are settled by their content (below), never by which came last. So the same event twice changes nothing,
  * and events in any order end in the same row (dashboard-reports#2's test cases).
  *
- * That "newer than" check reads the row as loaded, so every row an event updates has a @Version: if two deliveries
- * load the same row on separate threads, the second commit fails (optimistic lock) instead of overwriting the first,
- * and its retry re-applies the event to the committed row, where the check is then right.
+ * That "newer than" check reads the row as loaded, so every row an event updates has a @Version, and the projector
+ * reads it with a row lock (ReadModelProjector): a concurrent delivery waits for the committed row and re-applies the
+ * event there, where the check is then right. The @Version still catches a lost lock (e.g. a future caller that forgets
+ * it), failing the commit instead of overwriting.
  */
 
 /** An event's instant at the precision PostgreSQL keeps, so that a redelivery compares equal to the stored value. */
