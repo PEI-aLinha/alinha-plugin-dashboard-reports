@@ -51,5 +51,16 @@ class ComplianceReportPdfTest {
             .contains("por —")
     }
 
+    @Test
+    fun `characters the font cannot draw never break the export`() {
+        val foreign = framework(1).copy(validatedBy = "Şerban Popescu")
+        val report = ComplianceReport("Łódź\nLda", at, listOf(foreign))
+
+        val text = textOf(pdf.render(report))
+
+        // WinAnsi has "ó" but not "Ł", "ź" or "Ş"; a newline becomes a space instead of a 500 (dashboard-reports#5).
+        assertThat(text).contains("?ód? Lda").contains("?erban Popescu")
+    }
+
     private fun textOf(bytes: ByteArray): String = Loader.loadPDF(bytes).use { PDFTextStripper().getText(it) }
 }

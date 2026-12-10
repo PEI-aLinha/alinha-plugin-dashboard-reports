@@ -72,8 +72,22 @@ class ComplianceReportPdf {
         private var y = TOP
 
         fun paragraph(value: String, font: PDType1Font, size: Float, grey: Boolean = false) {
-            for (line in wrap(value, font, size)) line(line, font, size, grey)
+            for (line in wrap(drawable(value, font), font, size)) line(line, font, size, grey)
         }
+
+        /**
+         * What the standard-14 fonts can draw: WinAnsi only, and `showText` throws for anything else. The organization's
+         * name, the catalogue's title and the validator's name all come from outside, so one foreign letter or a pasted
+         * line break would turn the export of that tenant into a 500 (dashboard-reports#5). An undrawable character
+         * becomes "?" and a control one a space; the account it replaces is still there in the platform's own data.
+         */
+        private fun drawable(value: String, font: PDType1Font): String = value.map { c ->
+            when {
+                c.isISOControl() -> ' '
+                runCatching { font.encode(c.toString()) }.isSuccess -> c
+                else -> '?'
+            }
+        }.joinToString("")
 
         fun space(height: Float) {
             y -= height
