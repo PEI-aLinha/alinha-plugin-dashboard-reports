@@ -114,13 +114,13 @@ class ComplianceReportPdf {
 
         private fun newPage() = PDPage(PDRectangle.A4).also(document::addPage)
 
-        /** [value] in the lines that fit [WIDTH], never splitting a word. */
+        /** [value] in the lines that fit [WIDTH]. A word wider than the page is broken, never drawn past the margin. */
         private fun wrap(value: String, font: PDType1Font, size: Float): List<String> {
             val lines = mutableListOf<String>()
             val line = StringBuilder()
-            for (word in value.split(' ')) {
+            for (word in value.split(' ').filter { it.isNotEmpty() }.flatMap { pieces(it, font, size) }) {
                 val candidate = if (line.isEmpty()) word else "$line $word"
-                if (line.isNotEmpty() && font.getStringWidth(candidate) / 1000 * size > WIDTH) {
+                if (line.isNotEmpty() && !fits(candidate, font, size)) {
                     lines += line.toString()
                     line.clear()
                 }
@@ -130,6 +130,23 @@ class ComplianceReportPdf {
             lines += line.toString()
             return lines
         }
+
+        /** One word, in the pieces of it that fit [WIDTH]: an organization name with no spaces still stays on the page. */
+        private fun pieces(word: String, font: PDType1Font, size: Float): List<String> {
+            if (fits(word, font, size)) return listOf(word)
+            val out = mutableListOf<String>()
+            var rest = word
+            while (rest.isNotEmpty()) {
+                var cut = rest.length
+                while (cut > 1 && !fits(rest.take(cut), font, size)) cut--
+                out += rest.take(cut)
+                rest = rest.drop(cut)
+            }
+            return out
+        }
+
+        private fun fits(value: String, font: PDType1Font, size: Float): Boolean =
+            font.getStringWidth(value) / 1000 * size <= WIDTH
     }
 
     private companion object {

@@ -1,6 +1,8 @@
 package pt.alinha.dashboardreports.internal.report
 
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.pdmodel.font.PDType1Font
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.apache.pdfbox.text.PDFTextStripper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -60,6 +62,19 @@ class ComplianceReportPdfTest {
 
         // WinAnsi has "ó" but not "Ł", "ź" or "Ş"; a newline becomes a space instead of a 500 (dashboard-reports#5).
         assertThat(text).contains("?ód? Lda").contains("?erban Popescu")
+    }
+
+    @Test
+    fun `a single word wider than the page is broken, not drawn past the margin`() {
+        val name = "Componentes".repeat(40)
+
+        val text = textOf(pdf.render(ComplianceReport(name, at, listOf(framework(1)))))
+
+        val helvetica = PDType1Font(Standard14Fonts.FontName.HELVETICA)
+        val widest = text.lines().maxOf { helvetica.getStringWidth(it) / 1000 * 9 }
+        assertThat(widest).isLessThanOrEqualTo(483.5f)
+        // Broken into pieces, so the whole name is no longer on one line.
+        assertThat(text.lines().none { it == name }).isTrue()
     }
 
     private fun textOf(bytes: ByteArray): String = Loader.loadPDF(bytes).use { PDFTextStripper().getText(it) }
