@@ -55,6 +55,9 @@ class AssessmentSummaryEntity(
     @Column(name = "validated_at")
     var validatedAt: Instant? = null
         protected set
+    @Column(name = "validated_by")
+    var validatedBy: String? = null
+        protected set
     var coverage: Double? = null
         protected set
     @Column(name = "open_gaps")
@@ -84,6 +87,8 @@ class AssessmentSummaryEntity(
     fun validated(e: RoadmapWasValidated) {
         val at = e.occurredAt.asStored()
         if (validatedAt?.isAfter(at) == true) return
+        // Two validations of the same instant: the lowest `sub` is kept, an arbitrary but repeatable choice.
+        validatedBy = if (validatedAt == at) listOfNotNull(validatedBy, e.validatedBy).min() else e.validatedBy
         validatedAt = at
     }
 }

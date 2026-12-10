@@ -33,7 +33,7 @@ class DashboardReportsPlugin : AlinhaPlugin {
         /** Requirement -> controls -> gaps -> actions -> evidence (alinha#26): `/portfolio/:org/traceability`. */
         const val TRACEABILITY_READ = "traceability:read"
 
-        /** The organization's compliance dashboard (#4): `GET /api/dashboard-reports/summary`, on the client home. */
+        /** The organization's compliance dashboard (#4) and its PDF report (#5): `GET /api/dashboard-reports/summary`. */
         const val DASHBOARD_READ = "dashboard:read"
     }
 }

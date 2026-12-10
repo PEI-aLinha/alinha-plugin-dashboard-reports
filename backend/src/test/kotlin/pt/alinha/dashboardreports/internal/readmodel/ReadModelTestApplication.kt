@@ -4,6 +4,7 @@ import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.persistence.autoconfigure.EntityScan
 import org.springframework.context.annotation.Import
+import org.springframework.core.io.ClassPathResource
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -35,5 +36,7 @@ object ReadModelDatabase {
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         registry.add("spring.jpa.open-in-view") { "false" }
         registry.add("spring.flyway.locations") { "classpath:db/migration" }
+        // The report labels each framework with the catalogue's own title (dashboard-reports#5).
+        registry.add("alinha.frameworks.dir") { ClassPathResource("frameworks").file.absolutePath }
     }
 }

@@ -45,8 +45,8 @@ class ReadModelIntegrationTest {
 
     private fun evaluated(at: Instant = T0, tenant: TenantId = this.tenant) =
         AssessmentWasEvaluated(tenant, assessment, "nis2-qnrcs", 1, at)
-    private fun validated(at: Instant = T0.plusSeconds(3600)) =
-        RoadmapWasValidated(tenant, assessment, at)
+    private fun validated(at: Instant = T0.plusSeconds(3600), by: String = "sub-marta") =
+        RoadmapWasValidated(tenant, assessment, by, at)
     private fun risk(id: UUID = UUID.randomUUID(), at: Instant = T0) = RiskWasRegistered(tenant, id, at)
     private fun collected(
         outcome: EvidenceOutcome,
@@ -61,6 +61,10 @@ class ReadModelIntegrationTest {
         tenants.runAs(as_) { tx.executeWithoutResult { events.forEach(projector::apply) } }
 
     private fun summary(of: TenantId = tenant) = tenants.runAs(of) { query.summary() }
+
+    private fun storedValidator() = tenants.runAs(tenant) {
+        tx.execute { assessments.findOneByAssessmentId(assessment)?.validatedBy }
+    }
 
     /** Nothing reads `engine_version` yet, so the test reads the row. */
     private fun storedEngineVersion() = tenants.runAs(tenant) {
@@ -137,6 +141,16 @@ class ReadModelIntegrationTest {
         }
         assertThat(outOfOrder.frameworks.single().validated).isTrue()
         assertThat(summary(other).frameworks).isEqualTo(outOfOrder.frameworks)
+    }
+
+    @Test
+    fun `a validation stores who validated, and two of the same instant keep the lowest subject`() {
+        deliver(evaluated(), validated(by = "sub-rui"))
+        assertThat(storedValidator()).isEqualTo("sub-rui")
+
+        deliver(validated(by = "sub-ana"))
+
+        assertThat(storedValidator()).isEqualTo("sub-ana")
     }
 
     @Test

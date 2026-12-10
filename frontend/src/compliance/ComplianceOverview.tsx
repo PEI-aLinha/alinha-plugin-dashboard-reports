@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { CalendarClock, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-react'
-import { formatDate } from '@alinha/plugin-sdk'
-import { Badge, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
+import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-react'
+import { ApiError, errorMessage, formatDate, useHost } from '@alinha/plugin-sdk'
+import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
 import {
   coveragePercent,
   coverageText,
@@ -18,6 +19,7 @@ import {
 } from './compliance'
 import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
+import { exportReport } from '../report/report'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -35,7 +37,11 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
   const { summary, roadmap, risks } = useComplianceData(audience)
   return (
     <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
-      <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
+        {/* Only here, so only once an assessment is validated: the same rule the server applies (409 before). */}
+        <ExportReport />
+      </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
           {(d) => <Coverage dashboard={d} />}
@@ -58,6 +64,37 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
         )}
       </div>
     </section>
+  )
+}
+
+/** The board/auditor report (dashboard-reports#5): a PDF the server only gives once the consultant has validated. */
+function ExportReport() {
+  const { tenantId, organization } = useHost()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function download() {
+    setBusy(true)
+    setError(null)
+    try {
+      await exportReport(tenantId, `relatorio-de-conformidade-${organization?.slug ?? 'organizacao'}.pdf`)
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 409
+        ? 'O relatório fica disponível depois de a consultoria validar os resultados.'
+        : errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button type="button" className={buttonClass({ variant: 'secondary', size: 'sm' })} disabled={busy} onClick={() => void download()}>
+        <Download className="size-4" aria-hidden />
+        {busy ? 'A preparar o PDF…' : 'Exportar PDF'}
+      </button>
+      {error && <p role="alert" className="text-sm text-ink-soft">{error}</p>}
+    </div>
   )
 }
 

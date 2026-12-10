@@ -47,12 +47,13 @@ class ReadModelListeners(
     /**
      * The consultant validated the assessment's results and roadmap (assessment#8): its framework stops counting as a
      * pending validation in the portfolio (dashboard-reports#31), and the client's dashboard shows it. A validation is
-     * final in assessment (no event reopens a roadmap), so nothing ever clears it here.
+     * final in assessment (no event reopens a roadmap), so nothing ever clears it here. [RoadmapValidated.validatedBy]
+     * is kept for the PDF report (#5), which names who validated.
      */
     @Async
     @TransactionalEventListener(fallbackExecution = true)
     fun on(event: RoadmapValidated) = project(event) {
-        RoadmapWasValidated(event.tenantId, event.assessmentId, event.occurredAt)
+        RoadmapWasValidated(event.tenantId, event.assessmentId, event.validatedBy, event.occurredAt)
     }
 
     @Async

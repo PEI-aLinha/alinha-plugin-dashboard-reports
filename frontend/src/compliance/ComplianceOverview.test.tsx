@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
@@ -14,6 +14,7 @@ const NIS2_ROADMAP = roadmapPath('nis2-qnrcs')
 const SOC_ROADMAP = roadmapPath('soc-cmm')
 
 afterEach(cleanup)
+afterEach(() => vi.unstubAllGlobals())
 
 const ACME = { id: 't-acme', slug: 'acme', name: 'Acme, Lda.' }
 const SCOPE = { answers: {}, result: null, qualification: null, nis2: { classification: 'important', official: false, suggested: 'important' }, entityTypes: [] }
@@ -98,6 +99,15 @@ function renderHome(
 const card = async (title: string) => (await screen.findByRole('heading', { level: 3, name: title })).closest('div')!
 const asked = (api: ReturnType<typeof vi.fn>, path: string) => api.mock.calls.some(([p]) => p === path)
 
+/** The PDF export's own fetch (it leaves `host.api`, which reads JSON only): a PDF, or [status]. */
+function reportDownload(status = 200) {
+  URL.createObjectURL = vi.fn(() => 'blob:report')
+  URL.revokeObjectURL = vi.fn()
+  const fetchFn = vi.fn(async () => new Response('%PDF-1.7', { status, headers: { 'Content-Type': 'application/pdf' } }))
+  vi.stubGlobal('fetch', fetchFn)
+  return { fetchFn, calls: fetchFn }
+}
+
 describe('the compliance dashboard on the client home (#4)', () => {
   it('after validation shows coverage, deadlines, top risks, evidence and the consultant', async () => {
     renderHome('validated')
@@ -135,7 +145,30 @@ describe('the compliance dashboard on the client home (#4)', () => {
 
     expect(await screen.findByText('Submetida para validação')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
+    // The PDF export is only offered on the dashboard: nothing is approved to give a board yet (#5).
+    expect(screen.queryByRole('button', { name: /Exportar PDF/ })).toBeNull()
     expect(asked(api, SUMMARY_PATH) || asked(api, ROADMAPS_PATH) || asked(api, TOP_RISKS_PATH)).toBe(false)
+  })
+
+  it('once validated, the PDF export downloads the organization report (dashboard-reports#5)', async () => {
+    const { fetchFn, calls } = reportDownload()
+    renderHome('validated')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Exportar PDF/ }))
+
+    await waitFor(() => expect(calls).toHaveBeenCalled())
+    expect(fetchFn).toHaveBeenCalledWith('/api/dashboard-reports/export', expect.objectContaining({
+      headers: { 'X-Alinha-Tenant': ACME.id },
+    }))
+  })
+
+  it('a refused export says so, keeping the dashboard on screen', async () => {
+    reportDownload(409)
+    renderHome('validated')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Exportar PDF/ }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('depois de a consultoria validar')
   })
 
   it('without dashboard:read (an analyst) there is no dashboard', async () => {

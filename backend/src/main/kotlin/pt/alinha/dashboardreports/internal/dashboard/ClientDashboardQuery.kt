@@ -2,11 +2,10 @@ package pt.alinha.dashboardreports.internal.dashboard
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import org.springframework.web.ErrorResponseException
-import org.springframework.web.client.RestClientException
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
 import pt.alinha.core.tenant.ConsultantContacts
+import pt.alinha.dashboardreports.internal.isIdentityFailure
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentSummaryRepository
 import pt.alinha.dashboardreports.internal.readmodel.ConsultantAssignmentRepository
 import pt.alinha.dashboardreports.internal.readmodel.EvidenceEntryRepository
@@ -116,11 +115,4 @@ class ClientDashboardQuery(
         if (name?.kind == DisplayNameKind.REMOVED) return null
         return ClientDashboardConsultant(name = name?.name, email = contact.email, emergencyPhone = contact.emergencyPhone)
     }
-
-    /**
-     * The identity provider did not answer: its HTTP client failed ([RestClientException]), its time budget ran out or
-     * it is misconfigured ([IllegalStateException]), or the core already turned it into a 503 ([ErrorResponseException]).
-     */
-    private fun RuntimeException.isIdentityFailure() =
-        this is RestClientException || this is ErrorResponseException || this is IllegalStateException
 }

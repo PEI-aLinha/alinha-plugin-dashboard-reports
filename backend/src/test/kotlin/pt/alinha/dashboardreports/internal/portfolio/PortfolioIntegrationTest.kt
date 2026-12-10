@@ -79,7 +79,8 @@ class PortfolioIntegrationTest {
         }
     }
 
-    private fun validated(tenant: TenantId, assessment: UUID, at: Instant) = RoadmapWasValidated(tenant, assessment, at)
+    private fun validated(tenant: TenantId, assessment: UUID, at: Instant) =
+        RoadmapWasValidated(tenant, assessment, "sub-marta", at)
 
     @Test
     fun `an evaluated roadmap the consultant has not validated yet is a pending validation, and a known figure`() {
