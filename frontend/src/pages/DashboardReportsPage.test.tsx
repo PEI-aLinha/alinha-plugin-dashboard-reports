@@ -58,7 +58,7 @@ describe('ConsultantOverviewPage (dashboard-reports#22)', () => {
     expect(await screen.findByText('Validação pendente')).toBeTruthy()
     // "Acme, Lda." already ends the sentence: never "Lda.." (alinha#44).
     expect(screen.getByText('Ponto de situação de Acme, Lda.')).toBeTruthy()
-    expect((screen.getByRole('link', { name: /Ver rastreabilidade/ })).getAttribute('href')).toBe('/portfolio/acme/traceability')
+    expect((screen.getByRole('link', { name: /Rever e validar/ })).getAttribute('href')).toBe('/portfolio/acme/assessment/review')
   })
 
   it('says when the client has not answered the scope', async () => {

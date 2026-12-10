@@ -88,7 +88,7 @@ describe('ConsultantOverviewPage: steps for the client (dashboard-reports#21)', 
   it('a consultant without risk:read on the client does not see the risk steps, and the register is not asked for', async () => {
     const api = renderOverview({}, (resource) => resource !== 'risk')
 
-    expect(await screen.findByText('Validar o roadmap')).toBeTruthy()
+    expect(await screen.findByText('Rever e validar a avaliação')).toBeTruthy()
     expect(screen.queryByText(LINK_STEP)).toBeNull()
     expect(screen.queryByText('Registar riscos sobre os ativos críticos')).toBeNull()
     expect(api.mock.calls.map(([path]) => path)).not.toContain(RISKS_PATH)
