@@ -286,6 +286,75 @@ class ReadModelIntegrationTest {
             .containsExactly(tuesday.evidenceId, otherProvider.evidenceId)
     }
 
+    private fun withdrawn(at: Instant, provider: String = "code-repository") = EvidenceWasWithdrawn(tenant, provider, at)
+
+    @Test
+    fun `withdrawn evidence stops counting, in the summary and by control, and only that provider's`() {
+        val otherProvider = collected(NOT_SATISFIED, T0, UUID.randomUUID()).copy(provider = "external-surface")
+        deliver(collected(NOT_SATISFIED, T0), otherProvider, withdrawn(T0.plusSeconds(60)))
+
+        val s = summary()
+
+        assertThat(s.evidence).isEqualTo(EvidenceSummary(0, 1, otherProvider.occurredAt))
+        assertThat(tenants.runAs(tenant) { query.byControl() }.values.flatten().map { it.provider }.distinct())
+            .containsExactly("external-surface")
+    }
+
+    @Test
+    fun `evidence collected again after a withdrawal counts again, and an older one stays out`() {
+        val before = collected(NOT_SATISFIED, T0, UUID.randomUUID())
+        val after = collected(SATISFIED, T0.plusSeconds(120), UUID.randomUUID())
+
+        deliver(before, withdrawn(T0.plusSeconds(60)), after)
+
+        assertThat(summary().evidence).isEqualTo(EvidenceSummary(1, 0, after.occurredAt))
+        assertThat(tenants.runAs(tenant) { query.byControl() }.getValue("PR.SP-4-S").map { it.evidenceId })
+            .containsExactly(after.evidenceId)
+    }
+
+    @Test
+    fun `a collection of the withdrawal's own instant is withdrawn too, as assessment does`() {
+        deliver(collected(NOT_SATISFIED, T0), withdrawn(T0))
+
+        assertThat(summary().evidence).isEqualTo(EvidenceSummary(0, 0, null))
+    }
+
+    @Test
+    fun `a withdrawal ends in the same state in any order, twice, and the latest one wins`() {
+        val c = collected(NOT_SATISFIED, T0)
+        val w = withdrawn(T0.plusSeconds(60))
+        deliver(w, c, w, withdrawn(T0.plusSeconds(30)))
+
+        assertThat(summary().evidence.notSatisfied).isZero()
+        // A later withdrawal hides what was collected after the first.
+        val later = collected(NOT_SATISFIED, T0.plusSeconds(90), UUID.randomUUID())
+        deliver(later)
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+        deliver(withdrawn(T0.plusSeconds(100)))
+        assertThat(summary().evidence.notSatisfied).isZero()
+    }
+
+    @Test
+    fun `another tenant's withdrawal never hides this tenant's evidence`() {
+        val other = TenantId(UUID.randomUUID())
+        deliver(collected(NOT_SATISFIED, T0))
+        deliver(EvidenceWasWithdrawn(other, "code-repository", T0.plusSeconds(60)), as_ = other)
+
+        assertThat(summary().evidence.notSatisfied).isEqualTo(1)
+    }
+
+    @Test
+    fun `replaying events with a withdrawal rebuilds the same projection`() {
+        val events = listOf(collected(NOT_SATISFIED, T0), withdrawn(T0.plusSeconds(60)), collected(SATISFIED, T0.plusSeconds(120), UUID.randomUUID()))
+        deliver(*events.toTypedArray())
+        val live = summary()
+
+        tenants.runAs(tenant) { tx.executeWithoutResult { replay.rebuild(events.asSequence()) } }
+
+        assertThat(summary()).isEqualTo(live)
+        assertThat(live.evidence).isEqualTo(EvidenceSummary(1, 0, T0.plusSeconds(120)))
+    }
+
     @Test
     fun `another tenant's later run never replaces this tenant's evidence`() {
         val other = TenantId(UUID.randomUUID())

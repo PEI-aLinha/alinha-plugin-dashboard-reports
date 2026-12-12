@@ -182,6 +182,23 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(asked(api, SUMMARY_PATH)).toBe(false)
   })
 
+  it('says how many controls are in place out of the evaluated ones, only when the total is known', async () => {
+    renderHome('validated', {
+      [SUMMARY_PATH]: () => ({ ...DASHBOARD, frameworks: [{ ...DASHBOARD.frameworks[0], coverage: 0.3, evaluatedControls: 100 }] }),
+    })
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText('30 de 100')).toBeTruthy()
+    expect(within(coverage).getByText(/controlos cumpridos/)).toBeTruthy()
+    expect(within(coverage).getByText(/Medidas por cumprir/)).toBeTruthy()
+  })
+
+  it('shows no "de" count when the total of controls is unknown', async () => {
+    renderHome('validated')
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText(/Medidas por cumprir/)).toBeTruthy()
+    expect(within(coverage).queryByText(/controlos cumpridos/)).toBeNull()
+  })
+
   it('an unknown figure is "—", never 0', async () => {
     renderHome('validated', {
       [SUMMARY_PATH]: () => ({

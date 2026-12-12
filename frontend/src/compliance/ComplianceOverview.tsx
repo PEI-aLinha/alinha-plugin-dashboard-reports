@@ -178,6 +178,11 @@ function Coverage({ dashboard, roadmap }: { dashboard: ClientDashboard; roadmap?
                 <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
               </div>
             )}
+            {card.total !== null && card.compliant !== null && (
+              <p className="text-sm text-ink-soft">
+                <strong className="text-ink">{card.compliant} de {card.total}</strong> controlos cumpridos
+              </p>
+            )}
             <p className="text-sm text-ink-soft">
               Medidas por cumprir: <strong className="text-ink">{gaps}</strong> · validada a {formatDate(f.validatedAt)}
             </p>

@@ -26,6 +26,7 @@ class ProjectionReplay(
     private val risks: RiskEntryRepository,
     private val evidence: EvidenceEntryRepository,
     private val consultants: ConsultantAssignmentRepository,
+    private val withdrawals: ProviderWithdrawalRepository,
     private val entityManager: EntityManager,
 ) {
     /** [events] must be in `occurredAt` order (a sequence cannot be sorted without reading it all into memory). */
@@ -34,6 +35,7 @@ class ProjectionReplay(
         assessments.deleteAllOfTenant()
         risks.deleteAllOfTenant()
         evidence.deleteAllOfTenant()
+        withdrawals.deleteAllOfTenant()
         consultants.deleteAllOfTenant()
         var previous: Instant? = null
         events.forEachIndexed { i, event ->

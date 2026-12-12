@@ -66,6 +66,9 @@ class AssessmentSummaryEntity(
     @Column(name = "engine_version")
     var engineVersion: String? = null
         protected set
+    @Column(name = "evaluated_controls")
+    var evaluatedControls: Int? = null
+        protected set
     @Version
     @Column(nullable = false)
     var version: Long = 0
@@ -82,6 +85,7 @@ class AssessmentSummaryEntity(
         coverage = if (again) coverage ?: e.coverage else e.coverage
         openGaps = if (again) openGaps ?: e.openGaps else e.openGaps
         engineVersion = if (again) engineVersion ?: e.engineVersion else e.engineVersion
+        evaluatedControls = if (again) evaluatedControls ?: e.evaluatedControls else e.evaluatedControls
     }
 
     fun validated(e: RoadmapWasValidated) {
@@ -140,6 +144,29 @@ class EvidenceEntryEntity(
         strength = e.strength
         controlIds = controls.toTypedArray()
         collectedAt = at
+    }
+}
+
+/** The last time a provider withdrew its evidence: nothing it collected up to then counts (`EvidenceWithdrawn`). */
+@Entity
+@Table(schema = "dashboardreports", name = "evidence_withdrawal")
+class ProviderWithdrawalEntity(
+    @Id val id: UUID,
+    @Column(nullable = false, updatable = false) val provider: String,
+    e: EvidenceWasWithdrawn,
+) : TenantOwnedEntity() {
+    @Column(name = "withdrawn_at", nullable = false)
+    var withdrawnAt: Instant = e.occurredAt.asStored()
+        protected set
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0
+        protected set
+
+    /** The latest withdrawal wins, whatever order they arrive in. */
+    fun withdrawn(e: EvidenceWasWithdrawn) {
+        val at = e.occurredAt.asStored()
+        if (at.isAfter(withdrawnAt)) withdrawnAt = at
     }
 }
 

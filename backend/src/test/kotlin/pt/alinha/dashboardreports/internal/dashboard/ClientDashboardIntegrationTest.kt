@@ -17,6 +17,7 @@ import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
 import pt.alinha.dashboardreports.internal.readmodel.ConsultantWasAssigned
 import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasCollected
 import pt.alinha.dashboardreports.internal.readmodel.ProjectionEvent
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasWithdrawn
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelDatabase
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
 import pt.alinha.dashboardreports.internal.readmodel.RoadmapWasValidated
@@ -65,8 +66,8 @@ class ClientDashboardIntegrationTest {
 
     private fun evaluated(
         assessment: UUID, framework: String = "nis2-qnrcs", at: Instant = T0, tenant: TenantId = client,
-        coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1",
-    ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine)
+        coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1", controls: Int? = 10,
+    ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine, controls)
 
     private fun validated(assessment: UUID, at: Instant, tenant: TenantId = client) =
         RoadmapWasValidated(tenant, assessment, "sub-marta", at)
@@ -100,19 +101,45 @@ class ClientDashboardIntegrationTest {
             jsonPath("$.frameworks[0].catalogueVersion") { value(1) }
             jsonPath("$.frameworks[0].coverage") { value(0.6) }
             jsonPath("$.frameworks[0].openGaps") { value(4) }
+            jsonPath("$.frameworks[0].evaluatedControls") { value(10) }
             jsonPath("$.frameworks[0].engineVersion") { value("controls-1") }
             jsonPath("$.frameworks[0].validatedAt") { value("2026-11-20T11:00:00Z") }
         }
     }
 
     @Test
+    fun `a provider that withdrew its evidence is not shown until it collects again`() {
+        deliver(
+            client,
+            evaluated(UUID.randomUUID()),
+            collected("code-repository", NOT_SATISFIED, T0),
+            collected("external-surface", SATISFIED, T0),
+            EvidenceWasWithdrawn(client, "code-repository", T0.plusSeconds(60)),
+        )
+
+        asResponsible().andExpect {
+            jsonPath("$.evidence.length()") { value(1) }
+            jsonPath("$.evidence[0].provider") { value("external-surface") }
+        }
+
+        deliver(client, collected("code-repository", SATISFIED, T0.plusSeconds(120)))
+
+        asResponsible().andExpect {
+            jsonPath("$.evidence.length()") { value(2) }
+            jsonPath("$.evidence[0].satisfied") { value(1) }
+            jsonPath("$.evidence[0].notSatisfied") { value(0) }
+        }
+    }
+
+    @Test
     fun `unknown figures are null, never 0, and nothing validated is an empty list`() {
         val old = UUID.randomUUID()
-        deliver(client, evaluated(old, coverage = null, gaps = null, engine = null), validated(old, T0.plusSeconds(60)))
+        deliver(client, evaluated(old, coverage = null, gaps = null, engine = null, controls = null), validated(old, T0.plusSeconds(60)))
 
         asResponsible().andExpect {
             jsonPath("$.frameworks[0].coverage") { value(null as Any?) }
             jsonPath("$.frameworks[0].openGaps") { value(null as Any?) }
+            jsonPath("$.frameworks[0].evaluatedControls") { value(null as Any?) }
             jsonPath("$.frameworks[0].engineVersion") { value(null as Any?) }
         }
         asResponsible(other).andExpect {

@@ -16,7 +16,7 @@ class DashboardReportsPlugin : AlinhaPlugin {
         publishes = setOf(),
         consumes = setOf(
             "AssessmentEvaluated", "RoadmapValidated", "RiskRegistered", "EvidenceCollected", "ConsultantAssigned",
-            "ComplianceStateChanged",
+            "ComplianceStateChanged", "EvidenceWithdrawn",
         ),
         permissions = setOf(PORTFOLIO_READ, TRACEABILITY_READ, DASHBOARD_READ),
         // Only consultants have a portfolio: the client's people see their own organization's dashboard.

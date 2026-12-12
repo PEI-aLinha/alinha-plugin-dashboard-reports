@@ -28,6 +28,8 @@ data class ClientDashboardFramework(
     val coverage: Double?,
     val openGaps: Int?,
     val validatedAt: Instant,
+    /** The controls the engine evaluated, the denominator of [coverage]; null when not known. */
+    val evaluatedControls: Int? = null,
 )
 
 data class ClientDashboardEvidence(
@@ -71,7 +73,7 @@ class ClientDashboardQuery(
         frameworks = assessments.latestValidatedPerFramework().map {
             ClientDashboardFramework(
                 it.framework!!, it.catalogueVersion!!, it.assessmentId, it.engineVersion, it.coverage, it.openGaps,
-                it.validatedAt!!,
+                it.validatedAt!!, it.evaluatedControls,
             )
         },
         evidence = evidence.latestRunPerProvider().map {

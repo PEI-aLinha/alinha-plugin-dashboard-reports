@@ -30,6 +30,12 @@ export const INACTIVE_DAYS = 14
 /** A fall of at least this many percentage points over the trend window is worth a look. */
 export const SCORE_DROP_POINTS = 3
 
+/**
+ * A client's summary with the optional `nextDueOn` and `ownerName` of the contract, declared here until the API client
+ * is regenerated: the date of its most urgent late-or-next roadmap action and the name of whoever has it.
+ */
+export type WorkQueueSummary = PortfolioClientSummaryDto & { nextDueOn?: string | null; ownerName?: string | null }
+
 export interface WorkItem {
   id: string
   type: WorkType
@@ -45,10 +51,11 @@ export interface WorkItem {
   /** Absolute path. */
   to: string
   /**
-   * Who has it. The portfolio summary does not say (null: "Sem responsável"), so nothing is invented.
+   * Who has it: only a late-actions item has an owner, the one holding the client's most urgent action. Null is
+   * "Sem responsável"; nothing is invented.
    */
   owner: string | null
-  /** The deadline; null is "Sem data": the summary only counts late actions, it has no date for any of them. */
+  /** The deadline of that action (`yyyy-MM-dd`); null is "Sem data": every other type has no date. */
   dueOn: string | null
   /** Absolute path where an owner is chosen. */
   assignTo: string
@@ -65,11 +72,16 @@ export function ageInDays(from: string | null | undefined, today: string): numbe
 }
 
 /** What a rule says; the owner, the date and the absolute paths are filled in with the client. */
-type Draft = Omit<WorkItem, 'id' | 'tenantId' | 'client' | 'to' | 'owner' | 'dueOn' | 'assignTo'> & { to: string; assignTo?: string }
+type Draft = Omit<WorkItem, 'id' | 'tenantId' | 'client' | 'to' | 'owner' | 'dueOn' | 'assignTo'> & {
+  to: string
+  assignTo?: string
+  owner?: string | null
+  dueOn?: string | null
+}
 
 const TEAM_PATH = 'team'
 
-function drafts(summary: PortfolioClientSummaryDto | null, today: string): Draft[] {
+function drafts(summary: WorkQueueSummary | null, today: string): Draft[] {
   if (!summary) {
     return [{ type: 'no-results', title: 'Ainda sem resultados', why: 'A avaliação não foi submetida. Veja em que passo está o cliente.', ageDays: null, label: 'Ver passo', to: 'dashboard' }]
   }
@@ -88,6 +100,7 @@ function drafts(summary: PortfolioClientSummaryDto | null, today: string): Draft
     out.push({
       type: 'overdue', title: `${plural(overdue, 'ação', 'ações')} com o prazo ultrapassado`,
       why: 'O plano de ação está atrasado.', ageDays: null, label: 'Ver plano', to: 'assessment/roadmap', assignTo: 'assessment/roadmap',
+      owner: summary.ownerName ?? null, dueOn: summary.nextDueOn ?? null,
     })
   }
   if (summary.scoreDeltaPoints != null && summary.scoreDeltaPoints <= -SCORE_DROP_POINTS) {
@@ -119,7 +132,7 @@ const rank = (type: WorkType) => TYPE_ORDER.indexOf(type)
 /** The queue, most urgent first (see the rule above). [today] is `yyyy-MM-dd`. */
 export function buildWorkQueue(
   organizations: readonly HostOrganization[],
-  items: readonly PortfolioClientSummaryDto[],
+  items: readonly WorkQueueSummary[],
   today: string,
 ): WorkItem[] {
   const byTenant = new Map(items.map((s) => [s.tenantId, s]))
@@ -132,8 +145,8 @@ export function buildWorkQueue(
         tenantId: organization.id,
         client: organization.name,
         to: `${path}/${d.to}`,
-        owner: null,
-        dueOn: null,
+        owner: d.owner ?? null,
+        dueOn: d.dueOn ?? null,
         assignTo: `${path}/${d.assignTo ?? TEAM_PATH}`,
       }))
     })

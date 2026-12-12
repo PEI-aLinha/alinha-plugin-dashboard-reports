@@ -12,7 +12,8 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
-    // Only these plugins' `.events` packages, for the read models (dashboard-reports#2); ModularityTest holds it there.
+    // Only these plugins' `.events` packages, for the read models (dashboard-reports#2), and assessment's `.api`
+    // (AssessmentApi: the portfolio's roadmap deadlines); ModularityTest holds it there.
     // None of them depends on this plugin, so there is no cycle.
     implementation(project(":assessment"))
     implementation(project(":risk-assets"))

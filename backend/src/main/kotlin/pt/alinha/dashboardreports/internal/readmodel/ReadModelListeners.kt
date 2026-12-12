@@ -14,6 +14,7 @@ import pt.alinha.dashboardreports.internal.history.ScoreSnapshots
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
 import pt.alinha.pluginapi.EvidenceCollected
+import pt.alinha.pluginapi.EvidenceWithdrawn
 import pt.alinha.riskassets.events.RiskRegistered
 import java.sql.SQLException
 
@@ -44,6 +45,7 @@ class ReadModelListeners(
             coverage = event.coverage?.takeIf { it in COVERAGE },
             openGaps = event.openGaps?.takeIf { it >= 0 },
             engineVersion = event.engineVersion?.takeIf { it.isNotBlank() },
+            evaluatedControls = event.evaluatedControls?.takeIf { it >= 1 },
         )
     }
 
@@ -83,6 +85,16 @@ class ReadModelListeners(
             event.tenantId, event.provider, event.evidenceId, event.controlIds, event.outcome, event.strength,
             event.occurredAt,
         )
+    }
+
+    /**
+     * A provider no longer stands behind what it collected before [EvidenceWithdrawn.occurredAt]: the dashboards stop
+     * counting it, until the provider collects again. Read-time filter, so any delivery order ends the same.
+     */
+    @Async
+    @TransactionalEventListener(fallbackExecution = true)
+    fun on(event: EvidenceWithdrawn) = project(event) {
+        EvidenceWasWithdrawn(event.tenantId, event.provider, event.occurredAt)
     }
 
     @Async

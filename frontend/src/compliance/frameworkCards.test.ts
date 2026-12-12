@@ -12,13 +12,24 @@ const action = (framework: string | undefined, dueOn: string | null, status: 'to
 describe('frameworkCards', () => {
   it('shows the percentage rounded down and the gaps as measures still to meet', () => {
     expect(frameworkCards([fw('nis2-qnrcs')], undefined, TODAY)).toEqual([
-      { framework: 'nis2-qnrcs', label: 'NIS2 (QNRCS)', percent: 66, coverageText: '66%', gaps: 4, overdue: null, dueSoon: null, to: 'assessment/roadmap' },
+      { framework: 'nis2-qnrcs', label: 'NIS2 (QNRCS)', percent: 66, coverageText: '66%', gaps: 4, total: null, compliant: null, overdue: null, dueSoon: null, to: 'assessment/roadmap' },
     ])
   })
 
   it('keeps an unknown figure unknown, never 0', () => {
     const [card] = frameworkCards([fw('nis2-qnrcs', { coverage: null, openGaps: null })], undefined, TODAY)
     expect(card).toMatchObject({ percent: null, coverageText: '—', gaps: null })
+  })
+
+  it('gives the number of controls in place out of the evaluated ones when the total is known', () => {
+    const [card] = frameworkCards([fw('nis2-qnrcs', { coverage: 0.2941176470588235, evaluatedControls: 102 })], undefined, TODAY)
+    expect(card).toMatchObject({ total: 102, compliant: 30 })
+  })
+
+  it('has no number of controls without a known total or coverage, and never treats 0 as a total', () => {
+    expect(frameworkCards([fw('a', { evaluatedControls: null })], undefined, TODAY)[0]).toMatchObject({ total: null, compliant: null })
+    expect(frameworkCards([fw('a', { evaluatedControls: 0 })], undefined, TODAY)[0]).toMatchObject({ total: null, compliant: null })
+    expect(frameworkCards([fw('a', { coverage: null, evaluatedControls: 10 })], undefined, TODAY)[0]).toMatchObject({ total: 10, compliant: null })
   })
 
   it('counts late and due-soon actions of each framework, not done ones, when the roadmap is known', () => {

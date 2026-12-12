@@ -1,8 +1,9 @@
 import type { components } from '@alinha/api-client'
 import { TIME_ZONE } from '@alinha/plugin-sdk'
 
-export type ClientDashboard = components['schemas']['ClientDashboard']
-export type DashboardFramework = components['schemas']['ClientDashboardFramework']
+/** `evaluatedControls` is optional in the contract (null or absent when unknown); declared here until the client is regenerated. */
+export type DashboardFramework = components['schemas']['ClientDashboardFramework'] & { evaluatedControls?: number | null }
+export type ClientDashboard = Omit<components['schemas']['ClientDashboard'], 'frameworks'> & { frameworks: DashboardFramework[] }
 export type DashboardEvidence = components['schemas']['ClientDashboardEvidence']
 type Schemas = components['schemas']
 /** What this page reads of a risk of Risk & Assets' register (`GET /api/risk-assets/risks`). */

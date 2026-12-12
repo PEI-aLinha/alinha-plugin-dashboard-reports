@@ -51,7 +51,20 @@ describe('buildWorkQueue', () => {
     expect(item!.to).toBe('/portfolio/a/assessment/review')
   })
 
-  it('has no owner and no date from the summary, and says where to assign', () => {
+  it('gives a late-actions item the owner and the date of the most urgent action, and no other type', () => {
+    const q = queue(['a'], [summary('a', { pendingValidations: 1, overdueActions: 2, nextDueOn: '2026-11-30', ownerName: 'Rita Costa' })])
+    expect(q.map((i) => [i.type, i.owner, i.dueOn])).toEqual([
+      ['validation', null, null],
+      ['overdue', 'Rita Costa', '2026-11-30'],
+    ])
+  })
+
+  it('leaves the owner and the date empty when the summary has none, as before', () => {
+    const q = queue(['a'], [summary('a', { overdueActions: 2, nextDueOn: null, ownerName: null })])
+    expect(q.map((i) => [i.owner, i.dueOn])).toEqual([[null, null]])
+  })
+
+  it('has no owner and no date when the summary says none, and says where to assign', () => {
     const q = queue(['a'], [summary('a', { pendingValidations: 1, overdueActions: 2 })])
     expect(q.map((i) => [i.type, i.owner, i.dueOn, i.assignTo])).toEqual([
       ['validation', null, null, '/portfolio/a/team'],
