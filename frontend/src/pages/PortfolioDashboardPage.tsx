@@ -6,7 +6,7 @@ import { Badge, DataTable, EmptyState, ErrorState, InlineAi, Note, PageHeader, S
 import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
 import { todayIso } from '../compliance/compliance'
 import { WorkQueueCard } from '../portfolio/WorkQueueCard'
-import { buildWorkQueue, countByClient } from '../portfolio/workQueue'
+import { buildWorkQueue, countByClient, type WorkItem } from '../portfolio/workQueue'
 
 const STATUS_LABEL: Record<ClientStatus, string> = {
   attention: 'Precisa de atenção',
@@ -25,9 +25,17 @@ const clientPath = (row: PortfolioRow) => `/portfolio/${encodeURIComponent(row.o
  * The consultant's portfolio dashboard (dashboard-reports#3, FR26, US08): every assigned client, those needing
  * attention first. Portfolio area (`/portfolio/overview`, ADR 0006): no organization, no tenant header.
  */
-/** Asked of the portfolio assistant, which reads each client with its own tools and names the client of every fact. */
-export const PORTFOLIO_QUESTION =
-  'Usa o resumo da carteira e diz-me quais são os três clientes que precisam de mim primeiro esta semana e porquê, com um ponto curto por cliente. Não leias a ficha de cada cliente.'
+/** How many of the work queue's first items go in the question: enough to rank, few enough to answer within the tool limit. */
+const QUESTION_ITEMS = 3
+
+/**
+ * Asked of the portfolio assistant: the page's own most urgent items (what the consultant already sees), so it explains
+ * and orders them instead of reading all clients' files, which hits the tool limit. It names each client in its answer.
+ */
+export function portfolioQuestion(queue: readonly WorkItem[]): string {
+  const top = queue.slice(0, QUESTION_ITEMS).map((i) => `${i.client}: ${i.title}`).join('; ')
+  return `Estes são os itens mais urgentes da minha fila de trabalho: ${top}. Explica, por cliente e em poucas linhas, porque precisam de mim primeiro e qual é o passo seguinte.`
+}
 
 export function PortfolioDashboardPage() {
   const { organizations = [], can } = useHost()
@@ -109,7 +117,7 @@ export function PortfolioDashboardPage() {
       </div>
       {summary.data && (
         <div className="mb-6 flex flex-col gap-4">
-          {can('conversation', 'write') && <InlineAi label="O que rever primeiro, com IA" question={PORTFOLIO_QUESTION} {...ai} />}
+          {can('conversation', 'write') && queue.length > 0 && <InlineAi label="O que rever primeiro, com IA" question={portfolioQuestion(queue)} {...ai} />}
           <WorkQueueCard queue={queue} clients={rows.length} />
         </div>
       )}
