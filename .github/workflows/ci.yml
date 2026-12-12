@@ -14,12 +14,13 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    # Coordinated change with root branch feat/close-the-loop: back to @main, in uses: and main-ref, once the root is merged.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/close-the-loop
     with:
       plugin-path: plugins/feature/dashboard-reports
+      main-ref: feat/close-the-loop
       gradle-project: dashboard-reports
       npm-package: "@alinha/plugin-dashboard-reports"
-      main-ref: feat/5-pdf-report-export   # alinha#383; back to main before merging
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
