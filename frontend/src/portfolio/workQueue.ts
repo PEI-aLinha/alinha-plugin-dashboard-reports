@@ -44,6 +44,14 @@ export interface WorkItem {
   label: string
   /** Absolute path. */
   to: string
+  /**
+   * Who has it. The portfolio summary does not say (null: "Sem responsável"), so nothing is invented.
+   */
+  owner: string | null
+  /** The deadline; null is "Sem data": the summary only counts late actions, it has no date for any of them. */
+  dueOn: string | null
+  /** Absolute path where an owner is chosen. */
+  assignTo: string
 }
 
 const DAY_MS = 86_400_000
@@ -56,7 +64,10 @@ export function ageInDays(from: string | null | undefined, today: string): numbe
   return Number.isNaN(days) ? null : Math.max(days, 0)
 }
 
-type Draft = Omit<WorkItem, 'id' | 'tenantId' | 'client' | 'to'> & { to: string }
+/** What a rule says; the owner, the date and the absolute paths are filled in with the client. */
+type Draft = Omit<WorkItem, 'id' | 'tenantId' | 'client' | 'to' | 'owner' | 'dueOn' | 'assignTo'> & { to: string; assignTo?: string }
+
+const TEAM_PATH = 'team'
 
 function drafts(summary: PortfolioClientSummaryDto | null, today: string): Draft[] {
   if (!summary) {
@@ -76,7 +87,7 @@ function drafts(summary: PortfolioClientSummaryDto | null, today: string): Draft
   if (overdue > 0) {
     out.push({
       type: 'overdue', title: `${plural(overdue, 'ação', 'ações')} com o prazo ultrapassado`,
-      why: 'O plano de ação está atrasado.', ageDays: null, label: 'Ver plano', to: 'assessment/roadmap',
+      why: 'O plano de ação está atrasado.', ageDays: null, label: 'Ver plano', to: 'assessment/roadmap', assignTo: 'assessment/roadmap',
     })
   }
   if (summary.scoreDeltaPoints != null && summary.scoreDeltaPoints <= -SCORE_DROP_POINTS) {
@@ -116,7 +127,14 @@ export function buildWorkQueue(
     .flatMap((organization) => {
       const path = `/portfolio/${encodeURIComponent(organization.slug)}`
       return drafts(byTenant.get(organization.id) ?? null, today).map((d): WorkItem => ({
-        ...d, id: `${d.type}-${organization.id}`, tenantId: organization.id, client: organization.name, to: `${path}/${d.to}`,
+        ...d,
+        id: `${d.type}-${organization.id}`,
+        tenantId: organization.id,
+        client: organization.name,
+        to: `${path}/${d.to}`,
+        owner: null,
+        dueOn: null,
+        assignTo: `${path}/${d.assignTo ?? TEAM_PATH}`,
       }))
     })
     .sort((a, b) =>

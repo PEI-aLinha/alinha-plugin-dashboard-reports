@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
 import { Mail, Phone } from 'lucide-react'
 import { formatDate, useHost } from '@alinha/plugin-sdk'
-import { buttonClass, ErrorState, HighlightCard, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
+import { buttonClass, ErrorState, HighlightCard, Note, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { clientHero, clientSteps, clientSubtitle, type ClientFacts, type ClientHero } from '../home/clientHome'
 import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
 import { useClientHomeData, type Consultant } from '../home/useClientHomeData'
+import { GettingStartedCard } from '../home/GettingStartedCard'
 import { SurfaceResults } from '../home/SurfaceResults'
 import { isMonitored, useSurface } from '../home/useSurface'
 import { useClientWeek } from '../week/useWeekSources'
@@ -116,15 +117,11 @@ export function ClientHomePage() {
     pending: extras.pending,
     surfaceActive: monitoring.data ? isMonitored(monitoring.data) : null,
     mayActivate: can('external-surface', 'activate'),
+    surfacePaused: monitoring.data?.lastError === 'domain_changed',
   }
   const hero = clientHero(facts)
   const showDashboard = data.validated && can('dashboard', 'read')
-  const steps = clientSteps(facts).map(({ action, ...step }) => ({
-    ...step,
-    action: action && (
-      <Link to={sibling(action.to)} relative="path" className={buttonClass({ variant: 'secondary', size: 'sm' })}>{action.label}</Link>
-    ),
-  }))
+  const steps = clientSteps(facts)
 
   return (
     <>
@@ -136,10 +133,10 @@ export function ClientHomePage() {
         </Note>
       )}
       {hero && <Hero hero={hero} />}
-      <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to) }))} isPending={week.isPending}
+      <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to), assignTo: sibling(a.assignTo) }))} automatic={week.automatic} isPending={week.isPending}
         failed={week.failed} onRetry={week.retry} />
       {/* Once every step is done the list has nothing left to say. */}
-      {steps.some((s) => !s.done) && <NextSteps steps={steps} />}
+      {steps.some((s) => !s.done) && <GettingStartedCard steps={steps} />}
       {showDashboard ? <ComplianceOverview /> : <SurfaceResults />}
       <section aria-label="Contexto"
         className="grid gap-x-10 gap-y-4 border-t border-line-soft pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">

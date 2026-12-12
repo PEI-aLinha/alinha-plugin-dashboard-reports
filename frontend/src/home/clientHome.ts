@@ -31,6 +31,8 @@ export interface ClientFacts {
   surfaceActive: boolean | null
   /** Only the Designated Officer authorizes them. */
   mayActivate: boolean
+  /** The checks were on and stopped (a changed domain pauses them): started, not finished. */
+  surfacePaused?: boolean
 }
 
 export interface Link {
@@ -38,10 +40,22 @@ export interface Link {
   to: string
 }
 
+export type StepState = 'not-started' | 'in-progress' | 'done'
+
+export const STEP_STATE_LABEL: Record<StepState, string> = {
+  'not-started': 'Não iniciado',
+  'in-progress': 'Em curso',
+  done: 'Feito',
+}
+
 export interface ClientStep {
   id: string
   label: string
   hint?: string
+  /** About how long it takes the person, in plain words ("5 min"). */
+  duration: string
+  /** From what the plugins already hold: nothing is asked of the person to say where they are. */
+  state: StepState
   done: boolean
   action?: Link
 }
@@ -81,6 +95,13 @@ const REVIEW_AND_SUBMIT = 'Rever e submeter'
 
 const isValidated = (facts: ClientFacts) => facts.validated || facts.state?.kind === 'validated'
 
+const stateOf = (done: boolean, started: boolean): StepState => (done ? 'done' : started ? 'in-progress' : 'not-started')
+
+/** Rough minutes for the person, not a promise: the questionnaire is the long one. */
+const DURATION = { surface: '5 min', assets: '10 min', invite: '5 min', submit: '60 min', validation: 'sem tarefa sua' } as const
+
+const hasAnswers = (state: HomeState | null) => state?.kind === 'in-progress' && state.progress.answered > 0
+
 /**
  * The checklist: the external checks (value on the first day), then the prototype's order. Only the steps whose source
  * the person can read, and each can be completed. The scope is not a step: the page asks for it in a note above the
@@ -93,6 +114,8 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
       id: 'surface',
       label: 'Ativar a verificação do site e do email',
       hint: 'Sem instalar nada: vemos o que qualquer pessoa consegue ver a partir da internet.',
+      duration: DURATION.surface,
+      state: stateOf(facts.surfaceActive, facts.surfacePaused === true),
       done: facts.surfaceActive,
       action: { label: facts.mayActivate ? 'Ativar' : 'Ver', to: 'integrations/external-surface' },
     })
@@ -102,6 +125,8 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
       id: 'assets',
       label: 'Registar os ativos que conhece',
       hint: 'Programas e serviços do dia a dia: ERP, e-mail, portáteis.',
+      duration: DURATION.assets,
+      state: stateOf(facts.assets > 0, false),
       done: facts.assets > 0,
       action: { label: 'Adicionar ativo', to: 'assets?new=1' },
     })
@@ -111,6 +136,8 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
       id: 'invite',
       label: 'Convidar o técnico de informática',
       hint: 'Quem trata dos servidores e da rede. Recebe um convite por e-mail e só vê o que lhe pedir.',
+      duration: DURATION.invite,
+      state: stateOf(facts.analysts > 0, false),
       done: facts.analysts > 0,
       action: { label: 'Convidar', to: 'team' },
     })
@@ -121,6 +148,8 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
         id: SUBMIT_STEP,
         label: 'Terminar e submeter a avaliação',
         hint: `O questionário de maturidade · ${frameworkLabel(facts.latest?.framework ?? 'nis2-qnrcs')}.`,
+        duration: DURATION.submit,
+        state: stateOf(submitted(facts.state), hasAnswers(facts.state)),
         done: submitted(facts.state),
         action: { label: readyToSubmit(facts.state) ? REVIEW_AND_SUBMIT : 'Continuar', to: ASSESSMENT_PATH },
       },
@@ -128,6 +157,8 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
         id: 'validation',
         label: 'A equipa de consultoria valida os resultados, o plano de ação e os riscos',
         hint: 'Não precisa de fazer nada: é avisado quando terminar.',
+        duration: DURATION.validation,
+        state: stateOf(isValidated(facts), facts.state.kind === 'waiting'),
         done: isValidated(facts),
       },
     )

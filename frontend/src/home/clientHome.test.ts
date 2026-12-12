@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientHero, clientSteps, clientSubtitle, pendingQuestions, type ClientFacts } from './clientHome'
+import { clientHero, clientSteps, STEP_STATE_LABEL, clientSubtitle, pendingQuestions, type ClientFacts } from './clientHome'
 import type { AssessmentItem, HomeState } from './homeState'
 
 const draft = (answered: number): AssessmentItem => ({
@@ -25,6 +25,37 @@ const facts = (state: HomeState | null, overrides: Partial<ClientFacts> = {}): C
 
 const ids = (f: ClientFacts) => clientSteps(f).map((s) => s.id)
 const current = (f: ClientFacts) => clientSteps(f).find((s) => !s.done)
+
+describe('clientSteps: duration and state of each step', () => {
+  const byId = (f: ClientFacts) => Object.fromEntries(clientSteps(f).map((s) => [s.id, [s.duration, s.state]]))
+
+  it('each step says how long it takes and starts as not started', () => {
+    expect(byId(facts({ kind: 'scope' }, { assets: 0, analysts: 0, surfaceActive: false }))).toEqual({
+      surface: ['5 min', 'not-started'],
+      assets: ['10 min', 'not-started'],
+      invite: ['5 min', 'not-started'],
+      submit: ['60 min', 'not-started'],
+      validation: ['sem tarefa sua', 'not-started'],
+    })
+  })
+
+  it('a step with data is done; checks paused by a domain change are in progress', () => {
+    const f = facts(validated, { validated: true, assets: 7, analysts: 1, surfaceActive: true })
+    expect(Object.values(byId(f)).every(([, state]) => state === 'done')).toBe(true)
+    expect(byId(facts({ kind: 'start' }, { surfaceActive: false, surfacePaused: true })).surface).toEqual(['5 min', 'in-progress'])
+  })
+
+  it('the assessment is in progress once it has answers, done once submitted; validation waits meanwhile', () => {
+    expect(byId(facts(inProgress(0)))['submit']).toEqual(['60 min', 'not-started'])
+    expect(byId(facts(inProgress(4)))['submit']).toEqual(['60 min', 'in-progress'])
+    expect(byId(facts(inProgress(10)))['submit']).toEqual(['60 min', 'in-progress'])
+    expect(byId(facts(waiting))).toMatchObject({ submit: ['60 min', 'done'], validation: ['sem tarefa sua', 'in-progress'] })
+  })
+
+  it('the state has a plain label', () => {
+    expect(STEP_STATE_LABEL).toEqual({ 'not-started': 'Não iniciado', 'in-progress': 'Em curso', done: 'Feito' })
+  })
+})
 
 describe('clientSteps (the prototype checklist)', () => {
   it('a new organization: external checks first, then assets, invite, submit and validation; the scope is not a step', () => {

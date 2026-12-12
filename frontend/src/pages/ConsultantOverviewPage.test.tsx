@@ -119,7 +119,9 @@ describe('ConsultantOverviewPage: what to do this week', () => {
     expect(await within(week).findByText('Validar a avaliação submetida')).toBeTruthy()
     expect(within(week).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Validar', '/portfolio/acme/assessment/review'],
+      ['Atribuir', '/portfolio/acme/risks'],
       ['Decidir', '/portfolio/acme/risks'],
+      ['Atribuir', '/portfolio/acme/team'],
       ['Ver falhas', '/portfolio/acme/integrations/external-surface'],
     ])
   })

@@ -89,9 +89,11 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     expect(await within(steps).findByText('Ativar a verificação do site e do email')).toBeTruthy()
     expect(within(steps).getByText('0 de 5 feitos')).toBeTruthy()
     expect(within(steps).getByText('Convidar o técnico de informática')).toBeTruthy()
-    // Only the current step carries its link: the external checks come first, right after registering.
+    // Every open step has its link, its duration and its state; the external checks come first.
     expect(within(steps).getByRole('link', { name: 'Ativar' }).getAttribute('href')).toBe('/org/acme/integrations/external-surface')
-    expect(within(steps).queryByRole('link', { name: 'Adicionar ativo' })).toBeNull()
+    expect(within(steps).getByRole('link', { name: 'Adicionar ativo' }).getAttribute('href')).toBe('/org/acme/assets?new=1')
+    expect(within(steps).getAllByText('Não iniciado').length).toBe(5)
+    expect(within(steps).getByText('60 min')).toBeTruthy()
   })
 
   it('before registering, the scope answers 404 and the home still asks for it', async () => {
@@ -281,5 +283,36 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
   it('shows an error with a retry when the scope does not load', async () => {
     renderHome({ '/organization/scope': () => { throw new ApiError(500, '/organization/scope') } })
     expect(await screen.findByRole('button', { name: /Tentar de novo/ })).toBeTruthy()
+  })
+})
+
+describe('ClientHomePage: the week card groups', () => {
+  const validatedHome = {
+    '/organization/scope': () => scope(true),
+    [ASSESSMENTS_PATH]: () => ({ items: [assessment('validated', 10)], page: 0, pageSize: 100, total: 1 }),
+    '/dashboard-reports/summary': () => ({
+      frameworks: [], consultant: null,
+      evidence: [{ provider: 'external-surface', satisfied: 5, notSatisfied: 0, lastCollectedAt: new Date().toISOString() }],
+    }),
+    '/dashboard-reports/score-history': () => ({ items: [] }),
+    '/assessment/roadmaps': () => [],
+    '/risk-assets/risks?page=0&pageSize=3': () => ({ items: [], page: 0, pageSize: 3, total: 0 }),
+  }
+
+  it('tells what the platform did on its own, from the real data, apart from what is left to the person', async () => {
+    renderHome({ ...validatedHome, [MY_TASKS_PATH]: () => [{ id: 't1', title: 'Rever acessos', dueDate: '2099-01-01', status: 'open', assigneeId: 'u1' }] })
+    const week = await weekCard()
+    expect(await within(week).findByRole('heading', { name: 'O que o aLinha faz sozinho' })).toBeTruthy()
+    expect(within(week).getByText('Verificámos o site e domínio')).toBeTruthy()
+    expect(within(week).getByRole('heading', { name: 'O que falta a si' })).toBeTruthy()
+    const item = within(week).getByText('Fazer 1 tarefa que tem por fazer').closest('li')!
+    expect(within(item).getByText('Você')).toBeTruthy()
+    expect(within(item).getByText('01/01/2099')).toBeTruthy()
+  })
+
+  it('hides the automatic group before validation, where nothing of the results is read', async () => {
+    renderHome({ '/organization/scope': () => scope(true) })
+    await weekCard()
+    expect(screen.queryByRole('heading', { name: 'O que o aLinha faz sozinho' })).toBeNull()
   })
 })

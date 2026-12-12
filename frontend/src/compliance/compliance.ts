@@ -8,14 +8,14 @@ type Schemas = components['schemas']
 /** What this page reads of a risk of Risk & Assets' register (`GET /api/risk-assets/risks`). */
 export type Risk = Pick<Schemas['Risk'], 'id' | 'threat' | 'plainLanguage' | 'level'>
 /** What this page reads of a roadmap action (`GET /api/assessment/roadmap`). */
-export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'dueOn' | 'rank' | 'status'>
+export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'dueOn' | 'rank' | 'status' | 'assigneeId'>
 export interface Roadmap {
   actions: RoadmapAction[]
 }
 /** One framework's current roadmap (`GET /api/assessment/roadmaps`), with the catalogue's own title (RNF18). */
 export type RoadmapSummary = Pick<Schemas['RoadmapSummary'], 'framework' | 'frameworkTitle' | 'validated'>
 /** A roadmap action and its roadmap's framework title: the card shows the deadlines of every framework together. */
-export type FrameworkAction = RoadmapAction & { frameworkTitle: string }
+export type FrameworkAction = RoadmapAction & { frameworkTitle: string; framework?: string }
 
 export const SUMMARY_PATH = '/dashboard-reports/summary'
 /** One roadmap per framework (assessment#6): the list, then each framework's own roadmap. */

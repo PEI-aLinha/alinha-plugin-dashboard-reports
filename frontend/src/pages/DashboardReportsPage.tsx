@@ -141,7 +141,7 @@ function HomeBody({ header, step, fallback, validated, children }: {
 function ConsultantWeek() {
   const week = useConsultantWeek(useHomeData())
   return (
-    <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to) }))} isPending={week.isPending}
+    <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to), assignTo: sibling(a.assignTo) }))} automatic={week.automatic} isPending={week.isPending}
       failed={week.failed} onRetry={week.retry} />
   )
 }

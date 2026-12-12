@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientActions, consultantActions, type ClientWeekFacts, type ConsultantWeekFacts } from './weekActions'
+import { clientActions, consultantActions, ownerLabel, type People, type ClientWeekFacts, type ConsultantWeekFacts } from './weekActions'
 import type { AssessmentItem } from '../home/homeState'
 
 const TODAY = '2026-12-11'
@@ -143,5 +143,56 @@ describe('consultantActions', () => {
       'Corrigir 1 falha no site e no email',
       'Rever 1 risco com a revisão em atraso',
     ])
+  })
+})
+
+describe('owner and due date of each item', () => {
+  const people: People = { me: 'u1', names: new Map([['u2', 'Ana Costa'], ['u3', null]]) }
+
+  it('names who owns a late plan action, or says there is nobody', () => {
+    const late = (assigneeId?: string | null) => [{ title: 'Ativar MFA', dueOn: '2026-12-01', assigneeId }]
+    expect(client({ overdueActions: late('u2'), people })[0]).toMatchObject({ owner: 'Ana Costa', dueOn: '2026-12-01' })
+    expect(client({ overdueActions: late('u1'), people })[0]?.owner).toBe('Você')
+    expect(client({ overdueActions: late('u3'), people })[0]?.owner).toBe('Um membro da equipa')
+    expect(client({ overdueActions: late(null), people })[0]).toMatchObject({ owner: null, assignTo: 'assessment/roadmap' })
+  })
+
+  it('my tasks are mine; the team\'s go by who they were given to; the date is the first one\'s', () => {
+    const mine = [{ ...task('m1', '2026-12-01'), assigneeId: 'u1' }]
+    const team = [...mine, { ...task('t1', '2026-12-02'), assigneeId: 'u2' }, task('t2', null)]
+    const actions = client({ myTasks: mine, teamTasks: team, people })
+    expect(actions.find((a) => a.id === 'my-overdue-tasks')).toMatchObject({ owner: 'Você', dueOn: '2026-12-01' })
+    expect(actions.find((a) => a.id === 'team-overdue-tasks')).toMatchObject({ owner: 'Ana Costa', dueOn: '2026-12-02' })
+    expect(client({ myTasks: [], teamTasks: [task('t3', '2026-12-02')], people })[0]).toMatchObject({ owner: null, assignTo: 'team' })
+  })
+
+  it('failed checks have no owner and no date, and point at the team to assign', () => {
+    expect(client({ failedChecks: [{ source: 'external-surface', labels: ['SPF'], count: 1 }] })[0])
+      .toMatchObject({ owner: null, dueOn: null, assignTo: 'team' })
+  })
+
+  it('the person\'s own assessment steps are theirs, without a date', () => {
+    expect(client({ assessments: [assessment('draft', 4)] })[0]).toMatchObject({ owner: 'Você', dueOn: null })
+  })
+
+  it('high risks: one owner when shared, several when they differ, none when nobody; the earliest review date', () => {
+    const r = (ownerId: string | null, nextReviewAt: string | null) => ({ ...risk('high', 'open'), ownerId, nextReviewAt })
+    expect(client({ risks: [r('u2', '2027-01-10'), r('u2', '2027-01-05')], people })[0]).toMatchObject({ owner: 'Ana Costa', dueOn: '2027-01-05' })
+    expect(client({ risks: [r('u2', null), r('u1', null)], people })[0]).toMatchObject({ owner: 'Vários responsáveis', dueOn: null })
+    expect(client({ risks: [r('u2', null), r(null, null)], people })[0]?.owner).toBe('Vários responsáveis')
+    expect(client({ risks: [r(null, null)], people })[0]).toMatchObject({ owner: null, dueOn: null })
+  })
+
+  it('the consultant\'s items carry them too', () => {
+    const r = { ...risk('high', 'open', true), ownerId: 'u2', nextReviewAt: '2026-12-05' }
+    const actions = consultant({ risks: [r], assessments: [assessment('submitted')], people })
+    expect(actions.find((a) => a.id === 'validate-nis2-qnrcs')).toMatchObject({ owner: 'Você', dueOn: null })
+    expect(actions.find((a) => a.id === 'undecided-risks')).toMatchObject({ owner: 'Ana Costa', dueOn: '2026-12-05' })
+    expect(actions.find((a) => a.id === 'late-reviews')).toMatchObject({ owner: 'Ana Costa', dueOn: '2026-12-05' })
+  })
+
+  it('ownerLabel', () => {
+    expect(ownerLabel(null, people)).toBeNull()
+    expect(ownerLabel('x')).toBe('Um membro da equipa')
   })
 })

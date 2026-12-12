@@ -44,8 +44,10 @@ export function useDeadlineActions(enabled: boolean, validatedOnly: boolean) {
   })
   const failed = roadmaps.filter((r) => r.isError && !notThereYet(r.error))
   const done = list.data !== undefined && roadmaps.every((r) => !r.isPending || r.isError)
-  const data: { actions: FrameworkAction[] } | undefined = done
-    ? { actions: roadmaps.flatMap((r, i) => (r.data?.actions ?? []).map((a) => ({ ...a, frameworkTitle: shown[i]!.frameworkTitle }))) }
+  const data: { actions: FrameworkAction[]; frameworks: string[] } | undefined = done
+    ? {
+        frameworks: shown.map((r) => r.framework),
+        actions: roadmaps.flatMap((r, i) => (r.data?.actions ?? []).map((a) => ({ ...a, frameworkTitle: shown[i]!.frameworkTitle, framework: shown[i]!.framework }))) }
     : undefined
   return {
     data,

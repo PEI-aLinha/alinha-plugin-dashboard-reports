@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { buttonClass, Card } from '@alinha/ui'
+import { OwnerAndDue } from '../week/OwnerAndDue'
 import { TYPE_LABEL, TYPE_ORDER, countByType, type WorkItem, type WorkType } from './workQueue'
 
 const ageText = (days: number | null) => (days === null ? '' : days === 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`)
@@ -46,6 +47,7 @@ export function WorkQueueCard({ queue, clients }: { queue: readonly WorkItem[]; 
                   <p className="text-sm text-ink-soft">
                     {TYPE_LABEL[i.type]} · {i.why}{i.ageDays !== null && ` (${ageText(i.ageDays)})`}
                   </p>
+                  <OwnerAndDue owner={i.owner} dueOn={i.dueOn} assignTo={i.assignTo} />
                 </div>
                 <Link to={i.to} className={buttonClass({ variant: 'secondary', size: 'sm' })}>{i.label}</Link>
               </li>

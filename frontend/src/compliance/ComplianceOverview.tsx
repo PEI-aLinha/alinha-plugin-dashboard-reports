@@ -17,6 +17,7 @@ import {
   type FrameworkAction,
   type Risk,
 } from './compliance'
+import { frameworkCards } from './frameworkCards'
 import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
 import { exportReport } from '../report/report'
@@ -45,7 +46,7 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
-          {(d) => <Coverage dashboard={d} />}
+          {(d) => <Coverage dashboard={d} roadmap={roadmap.missing || roadmap.isError ? undefined : roadmap.data} />}
         </Widget>
         <ScoreTrendCard />
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
@@ -142,7 +143,20 @@ function Widget<T>({ icon, title, state, missing, children }: {
   )
 }
 
-function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** What the roadmaps of a framework say about its deadlines; nothing when they are not known. */
+function DeadlineCounts({ overdue, dueSoon }: { overdue: number | null; dueSoon: number | null }) {
+  if (overdue === null || dueSoon === null) return null
+  return (
+    <span>
+      <strong className="text-ink">{plural(overdue, 'ação', 'ações')}</strong> em atraso ·{' '}
+      <strong className="text-ink">{plural(dueSoon, 'ação', 'ações')}</strong> a vencer
+    </span>
+  )
+}
+
+function Coverage({ dashboard, roadmap }: { dashboard: ClientDashboard; roadmap?: { actions: FrameworkAction[]; frameworks: string[] } }) {
   if (dashboard.frameworks.length === 0) {
     return <p className="text-sm text-ink-soft">Aparece depois de a primeira avaliação ser validada.</p>
   }
@@ -151,6 +165,7 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
       {dashboard.frameworks.map((f) => {
         const coverage = f.coverage
         const gaps = f.openGaps === null ? UNKNOWN : String(f.openGaps)
+        const card = frameworkCards([f], roadmap?.actions, todayIso(), roadmap?.frameworks)[0]!
         return (
           <li key={f.framework} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -166,6 +181,12 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
             <p className="text-sm text-ink-soft">
               Medidas por cumprir: <strong className="text-ink">{gaps}</strong> · validada a {formatDate(f.validatedAt)}
             </p>
+            {card.overdue !== null && (
+              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                <DeadlineCounts overdue={card.overdue} dueSoon={card.dueSoon} />
+                <Link to={sibling(card.to)} relative="path" className={linkClass}>Ver plano</Link>
+              </p>
+            )}
           </li>
         )
       })}

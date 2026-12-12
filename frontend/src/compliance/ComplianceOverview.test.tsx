@@ -118,8 +118,9 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(coverage).findByText('62%')).toBeTruthy()
     expect(within(coverage).getByText('NIS2 (QNRCS)')).toBeTruthy()
     expect(within(coverage).getByText('7')).toBeTruthy()
-    // No link to the results until assessment#47 adds the page.
-    expect(within(coverage).queryByRole('link')).toBeNull()
+    // From the roadmap: the late action, none due within 14 days (the other one is in 2099), and the way to the plan.
+    expect(within(coverage).getByText(/em atraso/).textContent).toBe('1 ação em atraso · 0 ações a vencer')
+    expect(within(coverage).getByRole('link', { name: 'Ver plano' }).getAttribute('href')).toBe('/org/acme/assessment/roadmap')
 
     const deadlines = await card('Próximos prazos')
     expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos · NIS2 (QNRCS)')).toBeTruthy()
@@ -339,7 +340,8 @@ describe('the compliance dashboard on the client home (#4)', () => {
     renderHome({ items: [assessment('validated', 0), assessment('draft', 1, 'soc-cmm')] })
 
     // The draft has every question answered, so the card asks to submit it (alinha#44).
-    expect(await screen.findByText('Rever e submeter')).toBeTruthy()
+    // Both the card and the checklist's step link to it.
+    expect((await screen.findAllByText('Rever e submeter')).length).toBe(2)
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
 

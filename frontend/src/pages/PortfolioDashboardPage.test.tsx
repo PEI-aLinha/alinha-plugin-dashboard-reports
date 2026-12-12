@@ -59,6 +59,15 @@ describe('PortfolioDashboardPage', () => {
     expect(within(queue).getByText('3 de 3 clientes precisam de si; 0 estão em ordem.')).toBeTruthy()
   })
 
+  it('work queue: every item says who has it and by when, with a way to assign', async () => {
+    renderPage(async () => ({ items: [summary(BETA.id, { pendingValidations: 1 })] }))
+    const queue = (await screen.findByRole('heading', { name: 'Fila de trabalho' })).closest('section')!
+    const first = within(queue).getAllByRole('listitem')[0]!
+    expect(within(first).getByText('Sem responsável')).toBeTruthy()
+    expect(within(first).getByText('Sem data')).toBeTruthy()
+    expect(within(first).getByRole('link', { name: 'Atribuir' }).getAttribute('href')).toBe('/portfolio/beta/team')
+  })
+
   it('work queue: filters by type', async () => {
     renderPage(async () => ({
       items: [summary(ACME.id, { failedChecks: 2 }), summary(BETA.id, { pendingValidations: 1 })],

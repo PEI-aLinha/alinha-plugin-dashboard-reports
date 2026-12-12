@@ -11,10 +11,40 @@ import type { FailedChecks } from '../home/checks'
 import type { AssessmentItem } from '../home/homeState'
 
 type Schemas = components['schemas']
-export type WeekTask = Pick<Schemas['Task'], 'id' | 'title' | 'dueDate' | 'status'>
-export type WeekRisk = Pick<Schemas['Risk'], 'level' | 'status' | 'reviewOverdue'>
+export type WeekTask = Pick<Schemas['Task'], 'id' | 'title' | 'dueDate' | 'status'> & Partial<Pick<Schemas['Task'], 'assigneeId'>>
+export type WeekRisk = Pick<Schemas['Risk'], 'level' | 'status' | 'reviewOverdue'> & Partial<Pick<Schemas['Risk'], 'ownerId' | 'nextReviewAt'>>
 /** `dueOn` is the date in force: the organization's own when it chose one. */
-export type WeekDeadline = Pick<Schemas['RoadmapAction'], 'title' | 'dueOn' | 'status'>
+export type WeekDeadline = Pick<Schemas['RoadmapAction'], 'title' | 'dueOn' | 'status' | 'assigneeId'>
+
+/** Who the person is and the names of the organization's members, to say who owns each item. */
+export interface People {
+  /** The signed-in person's id. */
+  me: string | null
+  names: ReadonlyMap<string, string | null>
+}
+
+const YOU = 'Você'
+const SEVERAL = 'Vários responsáveis'
+const UNKNOWN_MEMBER = 'Um membro da equipa'
+/** Where to assign something that has no owner and no page of its own. */
+const TEAM_PATH = 'team'
+
+/** The owner's name for the list; null when there is none ("Sem responsável"). */
+export function ownerLabel(id: string | null | undefined, people?: People): string | null {
+  if (!id) return null
+  if (id === people?.me) return YOU
+  return people?.names.get(id) ?? UNKNOWN_MEMBER
+}
+
+const earliest = (dates: readonly (string | null | undefined)[]): string | null =>
+  dates.filter((d): d is string => !!d).sort()[0] ?? null
+
+/** One owner when they all share it, [SEVERAL] when they differ, null when none has one. */
+function sharedOwner(ids: readonly (string | null | undefined)[], people?: People): string | null {
+  const distinct = new Set(ids.filter((id): id is string => !!id))
+  if (distinct.size === 0) return null
+  return distinct.size === 1 && ids.every((id) => !!id) ? ownerLabel([...distinct][0], people) : SEVERAL
+}
 
 export interface WeekAction {
   id: string
@@ -24,6 +54,12 @@ export interface WeekAction {
   /** The link's text. */
   label: string
   to: string
+  /** Who has to do it; null is "Sem responsável". */
+  owner: string | null
+  /** The deadline (`yyyy-MM-dd` or a date-time); null is "Sem data". */
+  dueOn: string | null
+  /** Where an owner is chosen, offered when there is none. Same kind of path as [to]. */
+  assignTo: string
 }
 
 export interface ClientWeekFacts {
@@ -41,6 +77,7 @@ export interface ClientWeekFacts {
   /** Empty before validation: the register is closed to the client until then. */
   risks: readonly WeekRisk[]
   failedChecks: readonly FailedChecks[]
+  people?: People
 }
 
 export interface ConsultantWeekFacts {
@@ -50,13 +87,14 @@ export interface ConsultantWeekFacts {
   overdueActions: readonly WeekDeadline[]
   risks: readonly WeekRisk[]
   failedChecks: readonly FailedChecks[]
+  people?: People
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 const NAMED_CHECKS = 2
 
-function overdueActions(actions: readonly WeekDeadline[], today: string): WeekAction[] {
+function overdueActions(actions: readonly WeekDeadline[], today: string, people?: People): WeekAction[] {
   const late = actions
     .filter((a): a is WeekDeadline & { dueOn: string } => a.status !== 'done' && a.dueOn !== null && a.dueOn < today)
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
@@ -68,6 +106,9 @@ function overdueActions(actions: readonly WeekDeadline[], today: string): WeekAc
     why: `A mais antiga é «${oldest.title}», com prazo a ${formatDate(oldest.dueOn)}.`,
     label: 'Ver plano',
     to: 'assessment/roadmap',
+    owner: ownerLabel(oldest.assigneeId, people),
+    dueOn: oldest.dueOn,
+    assignTo: 'assessment/roadmap',
   }]
 }
 
@@ -85,6 +126,10 @@ function failedChecks(checks: readonly FailedChecks[]): WeekAction[] {
       why: `Falharam: ${labels.slice(0, NAMED_CHECKS).join(', ')}${rest > 0 ? ` e mais ${rest}` : ''}.`,
       label: 'Ver falhas',
       to: `integrations/${source}`,
+      // The checks have no owner or date of their own: the team page is where it is handed to someone.
+      owner: null,
+      dueOn: null,
+      assignTo: TEAM_PATH,
     }
   })
 }
@@ -97,6 +142,9 @@ function scope(facts: ClientWeekFacts): WeekAction[] {
     why: 'Sem elas não se sabe que leis se aplicam à empresa.',
     label: 'Responder',
     to: 'organization/scope',
+    owner: YOU,
+    dueOn: null,
+    assignTo: TEAM_PATH,
   }]
 }
 
@@ -105,14 +153,14 @@ function unfinished({ scopeAnswered, assessments, may }: ClientWeekFacts): WeekA
   if (!scopeAnswered || !assessments) return []
   if (assessments.length === 0) {
     return may.start
-      ? [{ id: 'start', title: 'Começar a avaliação', why: 'Sem ela não há resultados nem plano de ação.', label: 'Começar', to: 'assessment' }]
+      ? [{ id: 'start', title: 'Começar a avaliação', why: 'Sem ela não há resultados nem plano de ação.', label: 'Começar', to: 'assessment', owner: YOU, dueOn: null, assignTo: TEAM_PATH }]
       : []
   }
   return assessments.filter((a) => a.status === 'draft' && a.progress.total > 0).flatMap((a): WeekAction[] => {
     const { answered, total } = a.progress
     const missing = total - answered
     const framework = frameworkLabel(a.framework)
-    const base = { id: `assessment-${a.framework}`, to: 'assessment' }
+    const base = { id: `assessment-${a.framework}`, to: 'assessment', owner: YOU, dueOn: null, assignTo: TEAM_PATH }
     if (missing > 0) {
       return may.answer
         ? [{
@@ -135,16 +183,18 @@ interface TaskRule {
   title: (n: number) => string
   label: string
   to: string
+  /** The viewer's own tasks are theirs; a team's go by the first one's assignee. */
+  owner: (first: WeekTask) => string | null
 }
 
-function taskAction({ id, tasks, title, label, to }: TaskRule): WeekAction[] {
+function taskAction({ id, tasks, title, label, to, owner }: TaskRule): WeekAction[] {
   const [first] = [...tasks].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
   if (!first) return []
   const due = first.dueDate ? `, prazo a ${formatDate(first.dueDate)}` : ''
-  return [{ id, title: title(tasks.length), why: `${tasks.length === 1 ? '' : 'A primeira: '}«${first.title}»${due}.`, label, to }]
+  return [{ id, title: title(tasks.length), why: `${tasks.length === 1 ? '' : 'A primeira: '}«${first.title}»${due}.`, label, to, owner: owner(first), dueOn: first.dueDate, assignTo: TEAM_PATH }]
 }
 
-function tasks({ myTasks, teamTasks, today }: ClientWeekFacts) {
+function tasks({ myTasks, teamTasks, today, people }: ClientWeekFacts) {
   const open = (list: readonly WeekTask[]) => list.filter((t) => t.status === 'open')
   const late = (t: WeekTask) => t.dueDate !== null && t.dueDate < today
   const mine = new Set(myTasks.map((t) => t.id))
@@ -155,6 +205,7 @@ function tasks({ myTasks, teamTasks, today }: ClientWeekFacts) {
       title: (n) => `Fazer ${plural(n, 'tarefa', 'tarefas')} com o prazo ultrapassado`,
       label: 'Ver tarefas',
       to: 'tasks',
+      owner: () => YOU,
     }),
     teamLate: taskAction({
       id: 'team-overdue-tasks',
@@ -162,6 +213,7 @@ function tasks({ myTasks, teamTasks, today }: ClientWeekFacts) {
       title: (n) => `${plural(n, 'tarefa', 'tarefas')} da equipa com o prazo ultrapassado`,
       label: 'Ver equipa',
       to: 'team',
+      owner: (first) => ownerLabel(first.assigneeId, people),
     }),
     mineOpen: taskAction({
       id: 'my-open-tasks',
@@ -169,13 +221,14 @@ function tasks({ myTasks, teamTasks, today }: ClientWeekFacts) {
       title: (n) => `Fazer ${plural(n, 'tarefa', 'tarefas')} que tem por fazer`,
       label: 'Abrir tarefas',
       to: 'tasks',
+      owner: () => YOU,
     }),
   }
 }
 
 const highRisks = (n: number) => plural(n, 'risco alto', 'riscos altos')
 
-function openHighRisks(risks: readonly WeekRisk[]): WeekAction[] {
+function openHighRisks(risks: readonly WeekRisk[], people?: People): WeekAction[] {
   const open = risks.filter((r) => r.level === 'high' && (r.status === 'open' || r.status === 'in_treatment'))
   if (open.length === 0) return []
   const undecided = open.filter((r) => r.status === 'open').length
@@ -187,6 +240,9 @@ function openHighRisks(risks: readonly WeekRisk[]): WeekAction[] {
       : 'O tratamento está decidido: acompanhe as ações até ficar resolvido.',
     label: 'Ver riscos',
     to: 'risks',
+    owner: sharedOwner(open.map((r) => r.ownerId), people),
+    dueOn: earliest(open.map((r) => r.nextReviewAt)),
+    assignTo: 'risks',
   }]
 }
 
@@ -195,11 +251,11 @@ export function clientActions(facts: ClientWeekFacts): WeekAction[] {
   return [
     ...scope(facts),
     ...unfinished(facts),
-    ...overdueActions(facts.overdueActions, facts.today),
+    ...overdueActions(facts.overdueActions, facts.today, facts.people),
     ...mineLate,
     ...teamLate,
     ...failedChecks(facts.failedChecks),
-    ...openHighRisks(facts.risks),
+    ...openHighRisks(facts.risks, facts.people),
     ...mineOpen,
   ]
 }
@@ -212,16 +268,21 @@ function validations({ assessments, may }: ConsultantWeekFacts): WeekAction[] {
     why: `${frameworkLabel(a.framework)}, submetida a ${formatDate(a.updatedAt)}. O cliente só vê os resultados depois de validar.`,
     label: 'Validar',
     to: 'assessment/review',
+    owner: YOU,
+    dueOn: null,
+    assignTo: TEAM_PATH,
   }))
 }
 
 export function consultantActions(facts: ConsultantWeekFacts): WeekAction[] {
   const { may } = facts
-  const undecided = may.editRisks ? facts.risks.filter((r) => r.level === 'high' && r.status === 'open').length : 0
-  const toReview = may.editRisks ? facts.risks.filter((r) => r.reviewOverdue).length : 0
+  const undecidedRisks = may.editRisks ? facts.risks.filter((r) => r.level === 'high' && r.status === 'open') : []
+  const reviewRisks = may.editRisks ? facts.risks.filter((r) => r.reviewOverdue) : []
+  const undecided = undecidedRisks.length
+  const toReview = reviewRisks.length
   return [
     ...validations(facts),
-    ...overdueActions(facts.overdueActions, facts.today),
+    ...overdueActions(facts.overdueActions, facts.today, facts.people),
     ...(undecided > 0
       ? [{
           id: 'undecided-risks',
@@ -229,6 +290,9 @@ export function consultantActions(facts: ConsultantWeekFacts): WeekAction[] {
           why: 'São os riscos mais graves e ainda não têm tratamento decidido.',
           label: 'Decidir',
           to: 'risks',
+          owner: sharedOwner(undecidedRisks.map((r) => r.ownerId), facts.people),
+          dueOn: earliest(undecidedRisks.map((r) => r.nextReviewAt)),
+          assignTo: 'risks',
         }]
       : []),
     ...failedChecks(facts.failedChecks),
@@ -239,6 +303,9 @@ export function consultantActions(facts: ConsultantWeekFacts): WeekAction[] {
           why: 'A data marcada para voltar a avaliar já passou.',
           label: 'Rever riscos',
           to: 'risks',
+          owner: sharedOwner(reviewRisks.map((r) => r.ownerId), facts.people),
+          dueOn: earliest(reviewRisks.map((r) => r.nextReviewAt)),
+          assignTo: 'risks',
         }]
       : []),
   ]
