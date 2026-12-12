@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { MeetingPrep } from './MeetingPrep'
 
@@ -14,7 +15,7 @@ function renderPrep(can: PluginHost['can'] = () => true) {
     return undefined
   })
   const host = { tenantId: 't', organization: { id: 't', slug: 'acme', name: 'Acme' }, organizations: [], user: { id: 'u', name: 'Marta', roles: ['consultant'] }, can, api: api as PluginHost['api'], reauthenticate: async () => {} } as PluginHost
-  render(<PluginHostContext.Provider value={host}><MeetingPrep /></PluginHostContext.Provider>)
+  render(<MemoryRouter><PluginHostContext.Provider value={host}><MeetingPrep /></PluginHostContext.Provider></MemoryRouter>)
   return api
 }
 

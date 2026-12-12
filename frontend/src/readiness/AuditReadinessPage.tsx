@@ -1,5 +1,5 @@
 import { ShieldCheck } from 'lucide-react'
-import { formatDate, useApiQuery, useAskAssistant, useHost } from '@alinha/plugin-sdk'
+import { formatDate, useApiQuery, useInlineAssistant, useHost } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, InlineAi, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
 import {
   percent, READINESS_PATH, READINESS_QUESTION, STATUS_LABEL, STATUS_TONE, stepText,
@@ -20,7 +20,7 @@ const FRAMEWORK_TITLE: Record<string, string> = {
 export function AuditReadinessPage() {
   const readiness = useApiQuery<AuditReadiness>(['dashboard-reports', 'audit-readiness'], READINESS_PATH)
   const { can } = useHost()
-  const ask = useAskAssistant()
+  const ai = useInlineAssistant()
   const header = (
     <PageHeader
       title="Pronto para auditoria"
@@ -46,7 +46,7 @@ export function AuditReadinessPage() {
   return (
     <>
       {header}
-      {can('conversation', 'write') && <InlineAi className="mb-6" label="Resumir com IA" question={READINESS_QUESTION} onAsk={ask} />}
+      {can('conversation', 'write') && <InlineAi className="mb-6" label="Resumir com IA" question={READINESS_QUESTION} {...ai} />}
       <ul aria-label="Referenciais" className={`mb-8 grid gap-4 ${data.frameworks.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {data.frameworks.map((f) => <li key={f.framework}><FrameworkCard framework={f} /></li>)}
       </ul>

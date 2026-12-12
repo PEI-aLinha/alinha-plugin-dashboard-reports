@@ -13,7 +13,7 @@ const SUMMARY = { frameworks: [{ framework: 'nis2-qnrcs', catalogueVersion: 1, a
 const action = (id: string, dueOn: string | null, status = 'open') => ({ id, title: `Ação ${id}`, dueOn, rank: 1, status, assigneeId: null })
 const task = (id: string, dueDate: string | null) => ({ id, title: `Tarefa ${id}`, dueDate, status: 'open', typeLabel: 'Pergunta da avaliação' })
 
-function renderCalendar(routes: Record<string, unknown>, can: PluginHost['can'] = () => true) {
+function renderCalendar(routes: Record<string, unknown>, can: PluginHost['can'] = () => true, view: 'calendar' | 'list' = 'list') {
   const api = vi.fn(async (path: string, init?: { method?: string }) => {
     if (path in routes) return routes[path]
     if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
@@ -24,7 +24,7 @@ function renderCalendar(routes: Record<string, unknown>, can: PluginHost['can'] 
   const host = { tenantId: 't', organization: { id: 't', slug: 'acme', name: 'Acme' }, organizations: [], user: { id: 'u', name: 'Rui', roles: ['responsible'] }, can, api: api as PluginHost['api'], reauthenticate: async () => {} } as PluginHost
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PluginHostContext.Provider value={host}><MemoryRouter><CalendarPage audience="client" /></MemoryRouter></PluginHostContext.Provider>
+      <PluginHostContext.Provider value={host}><MemoryRouter><CalendarPage initialView={view} /></MemoryRouter></PluginHostContext.Provider>
     </QueryClientProvider>,
   )
   return api
@@ -96,5 +96,17 @@ describe('CalendarPage', () => {
     expect(within(late).getAllByText(/^há \d+ dias$/)).toHaveLength(2)
     expect(within(late).queryByText('Em atraso', { selector: 'span' })).toBeNull()
     expect(screen.queryByRole('region', { name: /janeiro de 2000/i })).toBeNull()
+  })
+
+  it('opens on a month grid with the work on its day, and the list is one click away', async () => {
+    renderCalendar({ ...ROUTES, [TASKS_PATH]: [task('1', `${new Date().toISOString().slice(0, 7)}-01`)] }, () => true, 'calendar')
+
+    const grid = await screen.findByRole('grid')
+    expect(within(grid).getByText('Tarefa 1')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Calendário' }).getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Lista' }))
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(screen.getByText('Tarefa 1')).toBeTruthy()
   })
 })

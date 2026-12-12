@@ -4,7 +4,7 @@ import { ClientHomePage } from './pages/ClientHomePage'
 import { ConsultantOverviewPage } from './pages/DashboardReportsPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { PortfolioDashboardPage } from './pages/PortfolioDashboardPage'
-import { ClientCalendarPage, ConsultantCalendarPage } from './calendar/CalendarPage'
+import { ConsultantCalendarPage } from './calendar/CalendarPage'
 import { AuditReadinessPage } from './readiness/AuditReadinessPage'
 import { TraceabilityPage } from './traceability/TraceabilityPage'
 
@@ -29,7 +29,6 @@ export default definePlugin({
     client: [
       { path: 'dashboard', handle: { title: 'Início', resource: 'dashboard', action: 'read' }, Component: ClientHomePage },
       { path: 'audit-readiness', handle: { title: 'Pronto para auditoria', resource: 'dashboard', action: 'read' }, Component: AuditReadinessPage },
-      { path: 'calendar', handle: { title: 'Calendário', resource: 'dashboard', action: 'read' }, Component: ClientCalendarPage },
     ],
     // Portfolio dashboard (#3): every client of the consultant.
     portfolio: [
@@ -49,7 +48,6 @@ export default definePlugin({
     { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'dashboard', action: 'read', order: 10, mobileOrder: 10 },
     { label: 'Pronto para auditoria', path: 'audit-readiness', area: 'client', icon: ShieldCheck, resource: 'dashboard', action: 'read', order: 12 },
     { label: 'Pronto para auditoria', path: 'audit-readiness', area: 'consultant', icon: ShieldCheck, resource: 'dashboard', action: 'read', order: 12 },
-    { label: 'Calendário', path: 'calendar', area: 'client', icon: CalendarDays, resource: 'dashboard', action: 'read', order: 13 },
     { label: 'Calendário', path: 'calendar', area: 'consultant', icon: CalendarDays, resource: 'dashboard', action: 'read', order: 13 },
     { label: 'Visão geral', path: 'dashboard', area: 'consultant', icon: LayoutDashboard, resource: 'portfolio', order: 10 },
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },

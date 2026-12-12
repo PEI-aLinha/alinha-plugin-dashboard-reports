@@ -1,11 +1,12 @@
-import { CalendarDays } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { ArrowRight, CalendarDays } from 'lucide-react'
 import type { components } from '@alinha/api-client'
-import { formatDate, useApiQuery, useAskAssistant, useHost } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, InlineAi, PageHeader, Pager, SkeletonRows, usePaged } from '@alinha/ui'
+import { buildCalendar, formatDate, monthLabel, useApiQuery, useHost, useInlineAssistant, type CalendarItem } from '@alinha/plugin-sdk'
+import { Badge, Card, EmptyState, ErrorState, InlineAi, MonthCalendar, PageHeader, Pager, Segmented, SkeletonRows, buttonClass, usePaged, type CalendarEntry } from '@alinha/ui'
 import { frameworkLabel, SUMMARY_PATH, todayIso, type ClientDashboard } from '../compliance/compliance'
-import { useDeadlineActions, type Audience } from '../compliance/useComplianceData'
+import { useDeadlineActions } from '../compliance/useComplianceData'
 import { TASKS_PATH } from '../home/useClientHomeData'
-import { buildCalendar, monthLabel, type CalendarItem } from './calendar'
 
 type Task = Pick<components['schemas']['Task'], 'id' | 'title' | 'dueDate' | 'status' | 'typeLabel'>
 
@@ -17,16 +18,20 @@ export const CALENDAR_QUESTION =
 
 const KIND_LABEL: Record<CalendarItem['kind'], string> = { task: 'Tarefa', action: 'Ação do plano', renewal: 'Renovação' }
 
+type View = 'calendar' | 'list'
+
 /**
- * "Calendário": every date the platform holds for the organization in one list: the roadmap's actions, the team's
- * tasks and the day each assessment should be redone, grouped by month. It only shows dates, it sets none; what is
- * late comes first in its month and is marked in words, not by colour alone.
+ * "Calendário" of one client, for the consultant: every date the platform holds for it, the roadmap's actions (validated
+ * or not), the team's tasks and the day each assessment should be redone, on a month grid or as a list grouped by
+ * month. It only shows dates, it sets none; what is late is marked in words, not by colour alone. The client's own
+ * calendar is the second view of «As minhas tarefas» (organization).
  */
-export function CalendarPage({ audience }: { audience: Audience }) {
+export function CalendarPage({ initialView = 'calendar' }: { initialView?: View }) {
+  const [view, setView] = useState<View>(initialView)
   const { can } = useHost()
-  const ask = useAskAssistant()
+  const ai = useInlineAssistant()
   const summary = useApiQuery<ClientDashboard>(['dashboard-reports', 'calendar', 'summary'], SUMMARY_PATH, { enabled: can('dashboard', 'read') })
-  const actions = useDeadlineActions(can('roadmap', 'read'), audience === 'client')
+  const actions = useDeadlineActions(can('roadmap', 'read'), false)
   const tasks = useApiQuery<Task[]>(['dashboard-reports', 'calendar', 'tasks'], TASKS_PATH, { enabled: can('task', 'manage') })
 
   const header = <PageHeader title="Calendário" subtitle="Tudo o que tem data: ações do plano, tarefas da equipa e a renovação da avaliação." />
@@ -55,17 +60,25 @@ export function CalendarPage({ audience }: { audience: Audience }) {
   return (
     <>
       {header}
-      {can('conversation', 'write') && <InlineAi className="mb-6" label="O que tratar primeiro, com IA" question={CALENDAR_QUESTION} onAsk={ask} />}
-      <Months items={items} />
+      {can('conversation', 'write') && <InlineAi className="mb-6" label="O que tratar primeiro, com IA" question={CALENDAR_QUESTION} {...ai} />}
+      <div className="mb-4"><Segmented ariaLabel="Ver como" value={view} onChange={setView} options={[{ value: 'calendar', label: 'Calendário' }, { value: 'list', label: 'Lista' }]} /></div>
+      {view === 'calendar' ? <MonthCalendar entries={items.map(entryOf)} today={todayIso()} /> : <Months items={items} />}
     </>
   )
 }
 
-/** The client's own calendar: only what the consultant has validated (as the home's deadlines). */
-export const ClientCalendarPage = () => <CalendarPage audience="client" />
+const entryOf = (item: CalendarItem): CalendarEntry => ({
+  id: item.id,
+  date: item.date,
+  title: item.title,
+  detail: `${KIND_LABEL[item.kind]} · ${item.context}`,
+  tone: item.urgency,
+  // `..` leaves this page's route: the link is relative to the client's area (`roadmap`, `assessment/<id>`).
+  action: item.href ? <Link to={`../${item.href}`} className={buttonClass({ variant: 'secondary' })}>Abrir<ArrowRight className="size-4" aria-hidden /></Link> : undefined,
+})
 
-/** The consultant's view of one client: the roadmap as it is, validated or not. */
-export const ConsultantCalendarPage = () => <CalendarPage audience="consultant" />
+/** The consultant's calendar of one client. */
+export const ConsultantCalendarPage = () => <CalendarPage />
 
 const OVERDUE_HEADING = 'Em atraso'
 const MS_PER_DAY = 86_400_000

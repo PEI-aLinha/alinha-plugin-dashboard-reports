@@ -1,4 +1,4 @@
-import { useAskAssistant, useHost } from '@alinha/plugin-sdk'
+import { useInlineAssistant, useHost } from '@alinha/plugin-sdk'
 import { InlineAi } from '@alinha/ui'
 
 /** Asked of the agent; it reads the client's briefing, readiness, roadmap and risks with its own tools. */
@@ -14,7 +14,7 @@ export const MEETING_QUESTION =
  */
 export function MeetingPrep() {
   const { can } = useHost()
-  const ask = useAskAssistant()
+  const ai = useInlineAssistant()
   if (!can('conversation', 'write')) return null
-  return <InlineAi className="mb-6" label="Preparar reunião com IA" question={MEETING_QUESTION} onAsk={ask} />
+  return <InlineAi className="mb-6" label="Preparar reunião com IA" question={MEETING_QUESTION} {...ai} />
 }
