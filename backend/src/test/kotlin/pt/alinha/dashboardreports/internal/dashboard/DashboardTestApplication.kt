@@ -165,5 +165,10 @@ class FakeIdentity(private val tenants: TenantContext) : ConsultantContacts, Use
 class FakeEvaluations : EvaluationResults {
     val byFramework = ConcurrentHashMap<String, Evaluation>()
 
+    /** Per assessment, for the readers that must show exactly the validated one. */
+    val byAssessment = ConcurrentHashMap<UUID, Evaluation>()
+
     override fun latest(framework: String): Evaluation? = byFramework[framework]
+
+    override fun of(framework: String, assessmentId: UUID): Evaluation? = byAssessment[assessmentId]
 }

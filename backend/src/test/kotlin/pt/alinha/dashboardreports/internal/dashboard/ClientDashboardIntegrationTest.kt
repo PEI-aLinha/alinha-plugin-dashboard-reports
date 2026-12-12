@@ -64,6 +64,7 @@ class ClientDashboardIntegrationTest {
     fun resetIdentity() {
         identity.reset()
         evaluations.byFramework.clear()
+        evaluations.byAssessment.clear()
     }
 
     /** As the listeners do, on another thread: the event's tenant, then a transaction. */
@@ -334,15 +335,16 @@ class ClientDashboardIntegrationTest {
         framework = "nis2-qnrcs", catalogueVersion = catalogueVersion, domains = emptyList(), gaps = emptyList(),
     )
 
-    private fun validatedNis2() {
+    /** Validates a NIS2 assessment and returns its id: what the dashboard row shows. */
+    private fun validatedNis2(): UUID {
         val id = UUID.randomUUID()
         deliver(client, evaluated(id), validated(id, T0.plusSeconds(60)))
+        return id
     }
 
     @Test
     fun `a framework carries the engine's score per area, an empty area as null and unmapped controls counted`() {
-        validatedNis2()
-        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation()
+        evaluations.byAssessment[validatedNis2()] = storedEvaluation()
 
         asResponsible().andExpect {
             status { isOk() }
@@ -363,14 +365,23 @@ class ClientDashboardIntegrationTest {
 
     @Test
     fun `no area score when there is no stored evaluation or it is not the one the dashboard shows`() {
+        val id = validatedNis2()
+
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byAssessment[id] = storedEvaluation(catalogueVersion = 2)
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byAssessment[id] = storedEvaluation(engine = "controls-0")
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+    }
+
+    @Test
+    fun `a newer evaluation not yet validated never gives the client its area score`() {
         validatedNis2()
+        // The framework's latest stored evaluation is a newer one, still in review: not the validated assessment's.
+        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation()
 
-        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
-
-        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation(catalogueVersion = 2)
-        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
-
-        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation(engine = "controls-0")
         asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
     }
 }

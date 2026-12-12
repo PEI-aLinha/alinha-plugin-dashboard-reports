@@ -77,7 +77,7 @@ class ClientDashboardQuery(
             ClientDashboardFramework(
                 it.framework!!, it.catalogueVersion!!, it.assessmentId, it.engineVersion, it.coverage, it.openGaps,
                 it.validatedAt!!, it.evaluatedControls,
-                areaScores.of(it.framework!!, it.catalogueVersion!!, it.engineVersion),
+                areaScores.of(it.framework!!, it.assessmentId, it.catalogueVersion!!, it.engineVersion),
             )
         },
         evidence = evidence.latestRunPerProvider().map {
