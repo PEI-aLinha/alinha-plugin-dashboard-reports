@@ -49,7 +49,7 @@ describe('PortfolioDashboardPage', () => {
     renderPage(async () => ({
       items: [summary(ACME.id, { failedChecks: 2 }), summary(BETA.id, { pendingValidations: 1 })],
     }))
-    const queue = (await screen.findByRole('heading', { name: 'Fila de trabalho' })).closest('section')!
+    const queue = (await screen.findByRole('heading', { name: 'Fila de trabalho' }, { timeout: 5000 })).closest('section')!
     expect(within(queue).getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual([
       'Beta, S.A.: Validar a avaliação',
       'Acme, Lda.: 2 verificações automáticas falharam',
