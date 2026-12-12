@@ -1,8 +1,9 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { CalendarDays, Gauge, History, Home, LayoutDashboard, ListTree, ShieldCheck } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, Gauge, History, Home, LayoutDashboard, ListTree, ShieldCheck } from 'lucide-react'
 import { ClientHomePage } from './pages/ClientHomePage'
 import { ConsultantOverviewPage } from './pages/DashboardReportsPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { ReviewQueuePage } from './review/ReviewQueuePage'
 import { PortfolioDashboardPage } from './pages/PortfolioDashboardPage'
 import { ConsultantCalendarPage } from './calendar/CalendarPage'
 import { AuditReadinessPage } from './readiness/AuditReadinessPage'
@@ -33,6 +34,8 @@ export default definePlugin({
     // Portfolio dashboard (#3): every client of the consultant.
     portfolio: [
       { path: 'overview', handle: { title: 'Painel da carteira', resource: 'portfolio' }, Component: PortfolioDashboardPage },
+      // Submitted assessments waiting for the consultant, across their clients; only a consultant holds assessment:review.
+      { path: 'review', handle: { title: 'Fila de revisão', resource: 'assessment', action: 'review' }, Component: ReviewQueuePage },
     ],
     consultant: [
       { path: 'dashboard', handle: { title: 'Visão geral', resource: 'portfolio' }, Component: ConsultantOverviewPage },
@@ -53,5 +56,6 @@ export default definePlugin({
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },
     { label: 'Histórico', path: 'history', area: 'consultant', icon: History, resource: 'audit', order: 900 },
     { label: 'Painel da carteira', path: 'overview', area: 'portfolio', icon: Gauge, resource: 'portfolio', order: 10 },
+    { label: 'Fila de revisão', path: 'review', area: 'portfolio', icon: ClipboardCheck, resource: 'assessment', action: 'review', order: 20 },
   ],
 })
