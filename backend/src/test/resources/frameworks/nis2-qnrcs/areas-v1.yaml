@@ -1,0 +1,9 @@
+# Test area map for the dashboard: CTRL-C is left out on purpose (unmapped), "processes" has no control.
+framework: nis2-qnrcs
+catalogueVersion: 1
+mappingVersion: 2
+areas:
+  - area: people
+    controls: [CTRL-A]
+  - area: technology
+    controls: [CTRL-B]

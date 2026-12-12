@@ -30,6 +30,8 @@ data class ClientDashboardFramework(
     val validatedAt: Instant,
     /** The controls the engine evaluated, the denominator of [coverage]; null when not known. */
     val evaluatedControls: Int? = null,
+    /** The engine's score per area; null when it cannot be given for this evaluation (see [AreaScoresSource]). */
+    val areas: ClientDashboardAreas? = null,
 )
 
 data class ClientDashboardEvidence(
@@ -62,6 +64,7 @@ class ClientDashboardQuery(
     private val assignments: ConsultantAssignmentRepository,
     private val contacts: ConsultantContacts,
     private val directory: UserDirectory,
+    private val areaScores: AreaScoresSource,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -74,6 +77,7 @@ class ClientDashboardQuery(
             ClientDashboardFramework(
                 it.framework!!, it.catalogueVersion!!, it.assessmentId, it.engineVersion, it.coverage, it.openGaps,
                 it.validatedAt!!, it.evaluatedControls,
+                areaScores.of(it.framework!!, it.catalogueVersion!!, it.engineVersion),
             )
         },
         evidence = evidence.latestRunPerProvider().map {

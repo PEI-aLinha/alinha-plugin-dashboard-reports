@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-react'
+import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert, Users } from 'lucide-react'
 import { ApiError, errorMessage, formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
 import {
@@ -18,6 +18,7 @@ import {
   type Risk,
 } from './compliance'
 import { frameworkCards } from './frameworkCards'
+import { AreaScoresBody } from './AreaScoresCard'
 import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
 import { exportReport } from '../report/report'
@@ -47,6 +48,9 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
           {(d) => <Coverage dashboard={d} roadmap={roadmap.missing || roadmap.isError ? undefined : roadmap.data} />}
+        </Widget>
+        <Widget icon={<Users className="size-4" aria-hidden />} title="Pontuação por área" state={summary}>
+          {(d) => <AreaScoresBody frameworks={d.frameworks} />}
         </Widget>
         <ScoreTrendCard />
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}

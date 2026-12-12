@@ -12,6 +12,9 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.core.compliance.ControlEvaluation
+import pt.alinha.core.compliance.ControlStatus
+import pt.alinha.core.compliance.Evaluation
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
 import pt.alinha.dashboardreports.internal.readmodel.ConsultantWasAssigned
@@ -52,12 +55,16 @@ class ClientDashboardIntegrationTest {
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var identity: FakeIdentity
+    @Autowired private lateinit var evaluations: FakeEvaluations
 
     private val client = TenantId(UUID.randomUUID())
     private val other = TenantId(UUID.randomUUID())
 
     @BeforeEach
-    fun resetIdentity() = identity.reset()
+    fun resetIdentity() {
+        identity.reset()
+        evaluations.byFramework.clear()
+    }
 
     /** As the listeners do, on another thread: the event's tenant, then a transaction. */
     private fun deliver(tenant: TenantId, vararg events: ProjectionEvent) = Executors.newSingleThreadExecutor().use { thread ->
@@ -315,5 +322,55 @@ class ClientDashboardIntegrationTest {
         mvc.get(SUMMARY) {
             header("Authorization", "Bearer analyst.a-${UUID.randomUUID()}.${client.value}")
         }.andExpect { status { isForbidden() } }
+    }
+
+    private fun storedEvaluation(catalogueVersion: Int = 1, engine: String = "controls-1") = Evaluation(
+        engineVersion = engine, currentLevel = null, targetLevel = "basic", coverage = 0.6,
+        controls = listOf(
+            ControlEvaluation("CTRL-A", "basic", ControlStatus.COMPLIANT, "CTRL", null),
+            ControlEvaluation("CTRL-B", "basic", ControlStatus.GAP, "CTRL", null),
+            ControlEvaluation("CTRL-C", "basic", ControlStatus.COMPLIANT, "CTRL", null),
+        ),
+        framework = "nis2-qnrcs", catalogueVersion = catalogueVersion, domains = emptyList(), gaps = emptyList(),
+    )
+
+    private fun validatedNis2() {
+        val id = UUID.randomUUID()
+        deliver(client, evaluated(id), validated(id, T0.plusSeconds(60)))
+    }
+
+    @Test
+    fun `a framework carries the engine's score per area, an empty area as null and unmapped controls counted`() {
+        validatedNis2()
+        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation()
+
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks[0].areas.mappingVersion") { value(2) }
+            jsonPath("$.frameworks[0].areas.engineVersion") { value("controls-1") }
+            jsonPath("$.frameworks[0].areas.unmappedControls") { value(1) }
+            jsonPath("$.frameworks[0].areas.areas.length()") { value(3) }
+            jsonPath("$.frameworks[0].areas.areas[0].area") { value("people") }
+            jsonPath("$.frameworks[0].areas.areas[0].coverage") { value(1.0) }
+            jsonPath("$.frameworks[0].areas.areas[1].area") { value("technology") }
+            jsonPath("$.frameworks[0].areas.areas[1].coverage") { value(0.0) }
+            jsonPath("$.frameworks[0].areas.areas[1].evaluatedControls") { value(1) }
+            jsonPath("$.frameworks[0].areas.areas[2].area") { value("processes") }
+            jsonPath("$.frameworks[0].areas.areas[2].coverage") { value(null as Any?) }
+            jsonPath("$.frameworks[0].areas.areas[2].evaluatedControls") { value(0) }
+        }
+    }
+
+    @Test
+    fun `no area score when there is no stored evaluation or it is not the one the dashboard shows`() {
+        validatedNis2()
+
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation(catalogueVersion = 2)
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation(engine = "controls-0")
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
     }
 }

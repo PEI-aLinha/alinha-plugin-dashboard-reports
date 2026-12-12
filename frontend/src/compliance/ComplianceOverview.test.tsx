@@ -111,6 +111,30 @@ function reportDownload(status = 200) {
 }
 
 describe('the compliance dashboard on the client home (#4)', () => {
+  it('shows the score per area, from the engine, with the line that no AI is involved (#area-score)', async () => {
+    const withAreas = {
+      ...DASHBOARD,
+      frameworks: [{
+        ...DASHBOARD.frameworks[0]!,
+        areas: {
+          mappingVersion: 1, engineVersion: 'compliance-engine/1', unmappedControls: 0,
+          areas: [
+            { area: 'people', coverage: 0.5, evaluatedControls: 2, compliantControls: 1 },
+            { area: 'technology', coverage: 1, evaluatedControls: 3, compliantControls: 3 },
+            { area: 'processes', coverage: null, evaluatedControls: 0, compliantControls: 0 },
+          ],
+        },
+      }],
+    }
+    renderHome('validated', { [SUMMARY_PATH]: () => withAreas })
+
+    const areas = await card('Pontuação por área')
+    expect(await within(areas).findByText('Pessoas')).toBeTruthy()
+    expect(within(areas).getByText('100%')).toBeTruthy()
+    expect(within(areas).getByText('Sem medidas avaliadas')).toBeTruthy()
+    expect(within(areas).getByText(/sem inteligência artificial/)).toBeTruthy()
+  })
+
   it('after validation shows coverage, deadlines, top risks, evidence and the consultant', async () => {
     renderHome('validated')
 
