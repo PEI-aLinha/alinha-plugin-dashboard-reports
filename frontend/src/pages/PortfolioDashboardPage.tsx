@@ -1,8 +1,8 @@
 import { Link, useNavigate } from 'react-router'
 import { Briefcase } from 'lucide-react'
 import type { PortfolioSummaryDto } from '@alinha/api-client'
-import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { Badge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
+import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost, useInlineAssistant } from '@alinha/plugin-sdk'
+import { Badge, DataTable, EmptyState, ErrorState, InlineAi, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
 import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
 import { todayIso } from '../compliance/compliance'
 import { WorkQueueCard } from '../portfolio/WorkQueueCard'
@@ -25,8 +25,13 @@ const clientPath = (row: PortfolioRow) => `/portfolio/${encodeURIComponent(row.o
  * The consultant's portfolio dashboard (dashboard-reports#3, FR26, US08): every assigned client, those needing
  * attention first. Portfolio area (`/portfolio/overview`, ADR 0006): no organization, no tenant header.
  */
+/** Asked of the portfolio assistant, which reads each client with its own tools and names the client of every fact. */
+export const PORTFOLIO_QUESTION =
+  'Dos meus clientes, quais precisam de mim primeiro esta semana e porquê? Responde com um ponto curto por cliente, a começar pelo mais urgente.'
+
 export function PortfolioDashboardPage() {
-  const { organizations = [] } = useHost()
+  const { organizations = [], can } = useHost()
+  const ai = useInlineAssistant('portfolio')
   const navigate = useNavigate()
   const summary = useApiQuery<PortfolioSummaryDto>(['dashboard-reports', 'portfolio'], '/dashboard-reports/portfolio', {
     enabled: organizations.length > 0,
@@ -103,7 +108,8 @@ export function PortfolioDashboardPage() {
         <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Avaliações submetidas à espera da sua validação." />
       </div>
       {summary.data && (
-        <div className="mb-6">
+        <div className="mb-6 flex flex-col gap-4">
+          {can('conversation', 'write') && <InlineAi label="O que rever primeiro, com IA" question={PORTFOLIO_QUESTION} {...ai} />}
           <WorkQueueCard queue={queue} clients={rows.length} />
         </div>
       )}

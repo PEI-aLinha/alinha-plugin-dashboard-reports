@@ -16,20 +16,21 @@ function summary(tenantId: string, overrides: Partial<PortfolioClientSummaryDto>
   return { tenantId, coverage: 0.62, openGaps: 4, pendingValidations: 0, overdueActions: 0, lastAssessedAt: '2026-11-10T10:00:00Z', ...overrides }
 }
 
-function renderPage(api: (path: string) => Promise<unknown>, organizations: HostOrganization[] = [ACME, BETA, GAMA]) {
+function renderPage(api: (path: string, init?: RequestInit) => Promise<unknown>, organizations: HostOrganization[] = [ACME, BETA, GAMA], can: PluginHost['can'] = () => true) {
   const spy = vi.fn(api)
   const host: PluginHost = {
     tenantId: null,
     organization: null,
     organizations,
     user: { id: 'u1', name: 'Marta Ferreira', roles: ['consultant'] },
-    can: () => true,
+    can,
     api: spy as PluginHost['api'],
     reauthenticate: async () => {},
   }
   const router = createMemoryRouter(
     [
       { path: '/portfolio/overview', element: <PortfolioDashboardPage /> },
+      { path: '/portfolio/assistant/:id', element: <h1>Assistente da carteira</h1> },
       { path: '/portfolio/:org', element: <h1>Página do cliente</h1> },
     ],
     { initialEntries: ['/portfolio/overview'] },
@@ -45,6 +46,33 @@ function renderPage(api: (path: string) => Promise<unknown>, organizations: Host
 }
 
 describe('PortfolioDashboardPage', () => {
+  describe('AI across the portfolio', () => {
+    const conversation = { id: 'c1', messages: [{ role: 'assistant', text: 'Acme, Lda.: 2 verificações falharam.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+    const api = async (path: string, init?: RequestInit) => {
+      if (path === '/assistant/portfolio/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+      if (path === '/assistant/portfolio/conversations/c1/messages') return conversation
+      return { items: [summary(ACME.id, { failedChecks: 2 })] }
+    }
+
+    it('asks the portfolio assistant, which names the client of each fact, and can go on in its chat', async () => {
+      const { spy, router } = renderPage(api)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'O que rever primeiro, com IA' }, { timeout: 5000 }))
+
+      expect(await screen.findByText(/Acme, Lda\.: 2 verificações falharam/)).toBeTruthy()
+      expect(spy.mock.calls.some(([path]) => path === '/assistant/conversations')).toBe(false)
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar no chat' }))
+      expect(router.state.location.pathname).toBe('/portfolio/assistant/c1')
+    })
+
+    it('is not offered to who may not use the assistant', async () => {
+      renderPage(api, [ACME], (resource) => resource !== 'conversation')
+
+      await screen.findByRole('heading', { name: 'Fila de trabalho' }, { timeout: 5000 })
+      expect(screen.queryByRole('button', { name: 'O que rever primeiro, com IA' })).toBeNull()
+    })
+  })
+
   it('work queue: validations first, then failed checks and clients without results, each with its link', async () => {
     renderPage(async () => ({
       items: [summary(ACME.id, { failedChecks: 2 }), summary(BETA.id, { pendingValidations: 1 })],
