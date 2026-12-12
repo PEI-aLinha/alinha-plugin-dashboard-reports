@@ -320,4 +320,36 @@ class PortfolioIntegrationTest {
     fun `without a token the portfolio is refused`() {
         mvc.get(PORTFOLIO).andExpect { status { isUnauthorized() } }
     }
+
+    @Test
+    fun `the portfolio pages through clients ordered by id, and is the plain summary without parameters`() {
+        val clients = (1..3).map { TenantId(UUID.randomUUID()) }
+        clients.forEach { deliver(it, evaluated(it, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 1)) }
+        val ids = clients.map { it.value }.sorted().map { it.toString() } // UUID order, as the summary sorts
+        val token = clients.map { it.value }.toTypedArray()
+
+        asConsultant(*token).andExpect { jsonPath("$.items.length()") { value(3) }; jsonPath("$.total") { doesNotExist() } }
+        mvc.get("$PORTFOLIO?page=0&pageSize=2") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            status { isOk() }
+            jsonPath("$.total") { value(3) }
+            jsonPath("$.pageSize") { value(2) }
+            jsonPath("$.items[0].tenantId") { value(ids[0]) }
+            jsonPath("$.items[1].tenantId") { value(ids[1]) }
+        }
+        mvc.get("$PORTFOLIO?page=1&pageSize=2") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].tenantId") { value(ids[2]) }
+        }
+        mvc.get("$PORTFOLIO?page=4") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.total") { value(3) }
+        }
+    }
+
+    @Test
+    fun `a bad page is a 400 and the clients' people stay refused when paging`() {
+        mvc.get("$PORTFOLIO?page=-1") { header("Authorization", "Bearer consultant.c-1.") }.andExpect { status { isBadRequest() } }
+        mvc.get("$PORTFOLIO?pageSize=101") { header("Authorization", "Bearer consultant.c-1.") }.andExpect { status { isBadRequest() } }
+        mvc.get("$PORTFOLIO?page=0") { header("Authorization", "Bearer responsible.u-1.${client.value}") }.andExpect { status { isForbidden() } }
+    }
 }

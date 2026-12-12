@@ -35,6 +35,7 @@ import pt.alinha.dashboardreports.internal.readmodel.AssessmentSummaryRepository
 import pt.alinha.dashboardreports.internal.readmodel.ComplianceSummaryQuery
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
 import pt.alinha.dashboardreports.internal.web.PortfolioController
+import pt.alinha.dashboardreports.internal.web.PortfolioProblems
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -53,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class, AssignedTenantReader::class,
     DashboardReportsPlugin::class, ReadModelProjector::class, ComplianceSummaryQuery::class,
-    PortfolioQuery::class, PortfolioController::class,
+    PortfolioQuery::class, PortfolioController::class, PortfolioProblems::class,
     pt.alinha.dashboardreports.internal.history.ScoreSnapshots::class,
 )
 class PortfolioTestApplication {
