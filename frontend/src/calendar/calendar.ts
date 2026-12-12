@@ -60,11 +60,13 @@ export function buildCalendar(input: CalendarInput, today: string): CalendarItem
   const tasks = input.tasks
     .filter((t): t is DatedTask & { dueDate: string } => t.dueDate !== null && t.status === 'open')
     .map((t): CalendarItem => ({ id: `task:${t.id}`, kind: 'task', title: t.title, context: t.typeLabel, date: t.dueDate, urgency: urgency(t.dueDate, today, SOON_DAYS) }))
+  // A task made from an action is the same piece of work: show the task, which has someone to do it.
+  const taskKeys = new Set(tasks.map((t) => `${t.title}|${t.date}`))
   const renewals = input.frameworks.map((f): CalendarItem => {
     const date = renewalDate(f.validatedAt)
     return { id: `renewal:${f.framework}`, kind: 'renewal', title: `Refazer a avaliação ${f.title}`, context: 'Renovação anual', date, urgency: urgency(date, today, RENEWAL_SOON_DAYS) }
   })
-  return [...actions, ...tasks, ...renewals].sort(
+  return [...actions.filter((a) => !taskKeys.has(`${a.title}|${a.date}`)), ...tasks, ...renewals].sort(
     (a, b) => a.date.localeCompare(b.date) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.title.localeCompare(b.title, 'pt'),
   )
 }

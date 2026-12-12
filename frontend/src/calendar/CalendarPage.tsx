@@ -79,7 +79,7 @@ function Months({ items }: { items: CalendarItem[] }) {
     <div className="flex flex-col gap-6">
       {[...months].map(([label, list]) => (
         <section key={label} aria-label={label}>
-          <h2 className="section-title mb-2 capitalize">{label}</h2>
+          <h2 className="section-title mb-2 first-letter:uppercase">{label}</h2>
           <Card className="overflow-hidden p-0">
             <ul className="divide-y divide-line-soft">
               {list.map((item) => <CalendarRow key={item.id} item={item} />)}

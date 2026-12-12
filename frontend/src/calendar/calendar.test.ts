@@ -59,4 +59,27 @@ describe('monthLabel', () => {
   it('names the month in Portuguese', () => {
     expect(monthLabel('2026-12-20')).toBe('dezembro de 2026')
   })
+
+  it('lists an action once when a task was made from it (same title, same day)', () => {
+    const items = buildCalendar({
+      actions: [
+        { id: 'a1', title: 'Política de Cibersegurança', dueOn: '2026-12-20', frameworkTitle: 'NIS2' },
+        { id: 'a2', title: 'Cópias de segurança', dueOn: '2026-12-20', frameworkTitle: 'NIS2' },
+      ],
+      tasks: [{ id: 't1', title: 'Política de Cibersegurança', dueDate: '2026-12-20', status: 'open', typeLabel: 'Ação do plano' }],
+      frameworks: [],
+    }, '2026-12-12')
+
+    expect(items.map((i) => `${i.kind}:${i.title}`)).toEqual(['task:Política de Cibersegurança', 'action:Cópias de segurança'])
+  })
+
+  it('keeps an action and a task with the same title but another day', () => {
+    const items = buildCalendar({
+      actions: [{ id: 'a1', title: 'Inventário', dueOn: '2026-12-20', frameworkTitle: 'NIS2' }],
+      tasks: [{ id: 't1', title: 'Inventário', dueDate: '2026-12-22', status: 'open', typeLabel: 'Ação do plano' }],
+      frameworks: [],
+    }, '2026-12-12')
+
+    expect(items).toHaveLength(2)
+  })
 })
