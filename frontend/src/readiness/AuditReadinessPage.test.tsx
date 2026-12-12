@@ -16,14 +16,16 @@ const READINESS: AuditReadiness = {
 }
 
 function renderPage(readiness: AuditReadiness | Error, can: PluginHost['can'] = () => true) {
-  const api = vi.fn(async (path: string, init?: { body?: string }) => {
+  const api = vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
     if (path === READINESS_PATH) {
       if (readiness instanceof Error) throw readiness
       return readiness
     }
-    if (path === '/ai/assistant/ask') {
-      return { text: 'Comece pelas **2 verificações** a falhar.', sources: [], notAnswered: false, aiGenerated: true, generatedAt: '2026-12-14T10:00:00Z', consultantEmail: null, body: init?.body }
+    if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+    if (path === '/assistant/conversations/c1/messages') {
+      return { id: 'c1', messages: [{ role: 'assistant', text: 'Comece pelas **2 verificações** a falhar.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
     }
+    if (path === '/assistant/conversations/c1') return undefined
     throw new Error(`unexpected ${path}`)
   })
   const host = {
@@ -75,7 +77,7 @@ describe('AuditReadinessPage', () => {
   it('asks the assistant for a summary only when the person clicks, and labels it as AI', async () => {
     const api = renderPage(READINESS)
     await screen.findByText('Ainda em preparação')
-    expect(api.mock.calls.some(([p]) => p === '/ai/assistant/ask')).toBe(false)
+    expect(api.mock.calls.some(([p]) => String(p).startsWith('/assistant/'))).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Resumir com IA' }))
 
@@ -84,7 +86,7 @@ describe('AuditReadinessPage', () => {
   })
 
   it('does not offer the AI summary to someone who may not ask the assistant', async () => {
-    renderPage(READINESS, (resource) => resource !== 'assistant')
+    renderPage(READINESS, (resource) => resource !== 'conversation')
 
     await screen.findByText('Ainda em preparação')
     expect(screen.queryByRole('button', { name: 'Resumir com IA' })).toBeNull()

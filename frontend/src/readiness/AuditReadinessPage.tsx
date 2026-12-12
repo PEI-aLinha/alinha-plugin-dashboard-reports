@@ -46,7 +46,7 @@ export function AuditReadinessPage() {
   return (
     <>
       {header}
-      {can('assistant', 'ask') && <InlineAi className="mb-6" label="Resumir com IA" question={READINESS_QUESTION} onAsk={ask} />}
+      {can('conversation', 'write') && <InlineAi className="mb-6" label="Resumir com IA" question={READINESS_QUESTION} onAsk={ask} />}
       <ul aria-label="Referenciais" className="mb-6 grid gap-4 md:grid-cols-2">
         {data.frameworks.map((f) => <li key={f.framework}><FrameworkCard framework={f} /></li>)}
       </ul>

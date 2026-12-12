@@ -10,6 +10,7 @@ import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { ConsultantNextSteps } from '../home/ConsultantNextSteps'
 import { useConsultantWeek } from '../week/useWeekSources'
 import { WeekCard } from '../week/WeekCard'
+import { MeetingPrep } from '../meeting/MeetingPrep'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -162,6 +163,7 @@ export function ConsultantOverviewPage() {
         body: 'Sem acesso à avaliação não é possível mostrar o ponto de situação.',
       }}
     >
+      <MeetingPrep />
       <ConsultantWeek />
       <ConsultantNextSteps />
     </HomeBody>
