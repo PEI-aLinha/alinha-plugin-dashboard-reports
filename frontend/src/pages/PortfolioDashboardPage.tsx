@@ -111,6 +111,7 @@ export function PortfolioDashboardPage() {
         data={rows}
         columns={columns}
         getRowId={(r) => r.organization.id}
+        pageSize={20}
         caption="Clientes da carteira, os que precisam de atenção primeiro"
         onRowClick={(r) => navigate(clientPath(r))}
         rowLabel={(r) => `Abrir ${r.organization.name}`}

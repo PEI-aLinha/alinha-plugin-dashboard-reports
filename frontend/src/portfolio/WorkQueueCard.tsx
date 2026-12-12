@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { buttonClass, Card } from '@alinha/ui'
+import { buttonClass, Card, Pager, usePaged } from '@alinha/ui'
 import { OwnerAndDue } from '../week/OwnerAndDue'
 import { TYPE_LABEL, TYPE_ORDER, countByType, type WorkItem, type WorkType } from './workQueue'
+
+const QUEUE_PAGE_SIZE = 10
 
 const ageText = (days: number | null) => (days === null ? '' : days === 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`)
 
@@ -15,6 +17,8 @@ export function WorkQueueCard({ queue, clients }: { queue: readonly WorkItem[]; 
   const counts = countByType(queue)
   const shown = filter ? queue.filter((i) => i.type === filter) : queue
   const needing = new Set(queue.map((i) => i.tenantId)).size
+  const paged = usePaged(shown, QUEUE_PAGE_SIZE)
+  const choose = (next: WorkType | null) => { setFilter(next); paged.setPage(0) }
   return (
     <section aria-labelledby="work-queue-title">
       <Card className="flex flex-col">
@@ -26,12 +30,12 @@ export function WorkQueueCard({ queue, clients }: { queue: readonly WorkItem[]; 
               : `${needing} de ${clients} clientes precisam de si; ${clients - needing} ${clients - needing === 1 ? 'está' : 'estão'} em ordem.`}
           </p>
           <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}
+            <button type="button" aria-pressed={filter === null} onClick={() => choose(null)}
               className={buttonClass({ variant: filter === null ? 'primary' : 'secondary', size: 'sm' })}>
               Tudo ({queue.length})
             </button>
             {TYPE_ORDER.filter((t) => counts[t] > 0).map((t) => (
-              <button key={t} type="button" aria-pressed={filter === t} onClick={() => setFilter(t)}
+              <button key={t} type="button" aria-pressed={filter === t} onClick={() => choose(t)}
                 className={buttonClass({ variant: filter === t ? 'primary' : 'secondary', size: 'sm' })}>
                 {TYPE_LABEL[t]} ({counts[t]})
               </button>
@@ -40,7 +44,7 @@ export function WorkQueueCard({ queue, clients }: { queue: readonly WorkItem[]; 
         </div>
         {shown.length > 0 && (
           <ol>
-            {shown.map((i) => (
+            {paged.shown.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <p className="text-[0.9375rem] font-bold">{i.client}: {i.title}</p>
@@ -54,6 +58,7 @@ export function WorkQueueCard({ queue, clients }: { queue: readonly WorkItem[]; 
             ))}
           </ol>
         )}
+        <Pager page={paged.page} pageSize={QUEUE_PAGE_SIZE} total={paged.total} onPage={paged.setPage} />
       </Card>
     </section>
   )
