@@ -47,14 +47,17 @@ export function AuditReadinessPage() {
     <>
       {header}
       {can('conversation', 'write') && <InlineAi className="mb-6" label="Resumir com IA" question={READINESS_QUESTION} onAsk={ask} />}
-      <ul aria-label="Referenciais" className="mb-6 grid gap-4 md:grid-cols-2">
+      <ul aria-label="Referenciais" className={`mb-8 grid gap-4 ${data.frameworks.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {data.frameworks.map((f) => <li key={f.framework}><FrameworkCard framework={f} /></li>)}
       </ul>
-      <div className="mb-6 grid gap-4 md:grid-cols-2">
-        <SystemCard system={data.system} />
-        <TeamCard team={data.team} />
-      </div>
       <NextSteps steps={data.steps} />
+      <section aria-labelledby="readiness-detail" className="mt-8">
+        <h2 id="readiness-detail" className="section-title mb-3">Em números</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <SystemCard system={data.system} />
+          <TeamCard team={data.team} />
+        </div>
+      </section>
     </>
   )
 }
@@ -79,7 +82,7 @@ function FrameworkCard({ framework }: { framework: ReadinessFramework }) {
 function SystemCard({ system }: { system: AuditReadiness['system'] }) {
   return (
     <Card className="flex flex-col gap-2 p-5">
-      <h2 className="section-title">A plataforma verifica sozinha</h2>
+      <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-ink-soft">A plataforma verifica sozinha</h3>
       <p className="text-[0.9375rem]">
         <span className="font-bold">{system.checksPassing}</span> verificações a passar ·{' '}
         <span className="font-bold">{system.checksFailing}</span> a falhar
@@ -92,7 +95,7 @@ function SystemCard({ system }: { system: AuditReadiness['system'] }) {
 function TeamCard({ team }: { team: AuditReadiness['team'] }) {
   return (
     <Card className="flex flex-col gap-2 p-5">
-      <h2 className="section-title">A equipa ainda tem de</h2>
+      <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-ink-soft">A equipa ainda tem de</h3>
       <p className="text-[0.9375rem]">
         <span className="font-bold">{team.openGaps}</span> lacunas por fechar ·{' '}
         <span className="font-bold">{team.overdueActions}</span> ações em atraso
@@ -113,8 +116,13 @@ function NextSteps({ steps }: { steps: AuditReadiness['steps'] }) {
       <h2 id="readiness-steps" className="section-title mb-3">Por onde começar</h2>
       <ol className="flex flex-col gap-2">
         {steps.map((step, i) => (
-          <li key={step.kind} className="flex items-start gap-3 rounded-[12px] border border-line-soft bg-paper px-4 py-3 text-[0.9375rem]">
-            <span className="font-bold text-muted" aria-hidden>{i + 1}</span>
+          <li key={step.kind}
+            className={i === 0
+              ? 'flex items-center gap-4 rounded-[14px] border border-brand bg-brand-soft/40 px-5 py-4 text-[1.0625rem] font-semibold'
+              : 'flex items-center gap-4 rounded-[12px] border border-line-soft bg-paper px-5 py-3 text-[0.9375rem] text-ink-soft'}>
+            <span aria-hidden className={i === 0
+              ? 'grid size-8 shrink-0 place-items-center rounded-full bg-brand text-[0.9375rem] font-bold text-white'
+              : 'grid size-7 shrink-0 place-items-center rounded-full border border-line-soft text-[0.8125rem] font-bold text-muted'}>{i + 1}</span>
             <span>{stepText(step)}</span>
           </li>
         ))}

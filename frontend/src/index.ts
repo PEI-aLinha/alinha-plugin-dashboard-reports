@@ -1,11 +1,10 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { CalendarDays, ClipboardList, Gauge, History, Home, LayoutDashboard, ListTree, ShieldCheck } from 'lucide-react'
+import { CalendarDays, Gauge, History, Home, LayoutDashboard, ListTree, ShieldCheck } from 'lucide-react'
 import { ClientHomePage } from './pages/ClientHomePage'
 import { ConsultantOverviewPage } from './pages/DashboardReportsPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { PortfolioDashboardPage } from './pages/PortfolioDashboardPage'
 import { ClientCalendarPage, ConsultantCalendarPage } from './calendar/CalendarPage'
-import { QuestionnairePage } from './questionnaire/QuestionnairePage'
 import { AuditReadinessPage } from './readiness/AuditReadinessPage'
 import { TraceabilityPage } from './traceability/TraceabilityPage'
 
@@ -31,7 +30,6 @@ export default definePlugin({
       { path: 'dashboard', handle: { title: 'Início', resource: 'dashboard', action: 'read' }, Component: ClientHomePage },
       { path: 'audit-readiness', handle: { title: 'Pronto para auditoria', resource: 'dashboard', action: 'read' }, Component: AuditReadinessPage },
       { path: 'calendar', handle: { title: 'Calendário', resource: 'dashboard', action: 'read' }, Component: ClientCalendarPage },
-      { path: 'questionnaires', handle: { title: 'Questionários de clientes', resource: 'dashboard', action: 'read' }, Component: QuestionnairePage },
     ],
     // Portfolio dashboard (#3): every client of the consultant.
     portfolio: [
@@ -45,7 +43,6 @@ export default definePlugin({
       { path: 'traceability', handle: { title: 'Rastreabilidade', resource: 'traceability' }, Component: TraceabilityPage },
       { path: 'audit-readiness', handle: { title: 'Pronto para auditoria', resource: 'dashboard', action: 'read' }, Component: AuditReadinessPage },
       { path: 'calendar', handle: { title: 'Calendário', resource: 'dashboard', action: 'read' }, Component: ConsultantCalendarPage },
-      { path: 'questionnaires', handle: { title: 'Questionários de clientes', resource: 'dashboard', action: 'read' }, Component: QuestionnairePage },
     ],
   },
   nav: [
@@ -54,8 +51,6 @@ export default definePlugin({
     { label: 'Pronto para auditoria', path: 'audit-readiness', area: 'consultant', icon: ShieldCheck, resource: 'dashboard', action: 'read', order: 12 },
     { label: 'Calendário', path: 'calendar', area: 'client', icon: CalendarDays, resource: 'dashboard', action: 'read', order: 13 },
     { label: 'Calendário', path: 'calendar', area: 'consultant', icon: CalendarDays, resource: 'dashboard', action: 'read', order: 13 },
-    { label: 'Questionários', path: 'questionnaires', area: 'client', icon: ClipboardList, resource: 'dashboard', action: 'read', order: 14 },
-    { label: 'Questionários', path: 'questionnaires', area: 'consultant', icon: ClipboardList, resource: 'dashboard', action: 'read', order: 14 },
     { label: 'Visão geral', path: 'dashboard', area: 'consultant', icon: LayoutDashboard, resource: 'portfolio', order: 10 },
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },
     { label: 'Histórico', path: 'history', area: 'consultant', icon: History, resource: 'audit', order: 900 },

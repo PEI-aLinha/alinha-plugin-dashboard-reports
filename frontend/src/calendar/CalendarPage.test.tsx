@@ -86,4 +86,15 @@ describe('CalendarPage', () => {
     await screen.findByText('Ação A')
     expect(screen.queryByRole('button', { name: 'O que tratar primeiro, com IA' })).toBeNull()
   })
+
+  it('gathers what is late under one heading, with the count, and says how long ago the date passed', async () => {
+    renderCalendar({ ...ROUTES, [roadmapPath('nis2-qnrcs')]: { actions: [action('L1', '2000-01-10'), action('L2', '2000-01-12'), action('A', '2099-03-01')] }, [TASKS_PATH]: [] })
+
+    const late = await screen.findByRole('region', { name: /Em atraso/ })
+    expect(within(late).getByRole('heading', { name: /Em atraso \(2\)/ })).toBeTruthy()
+    expect(within(late).getByText('Ação L1')).toBeTruthy()
+    expect(within(late).getAllByText(/^há \d+ dias$/)).toHaveLength(2)
+    expect(within(late).queryByText('Em atraso', { selector: 'span' })).toBeNull()
+    expect(screen.queryByRole('region', { name: /janeiro de 2000/i })).toBeNull()
+  })
 })

@@ -5,7 +5,7 @@ import { Badge, Card, EmptyState, ErrorState, InlineAi, PageHeader, Pager, Skele
 import { frameworkLabel, SUMMARY_PATH, todayIso, type ClientDashboard } from '../compliance/compliance'
 import { useDeadlineActions, type Audience } from '../compliance/useComplianceData'
 import { TASKS_PATH } from '../home/useClientHomeData'
-import { buildCalendar, monthLabel, type CalendarItem, type CalendarUrgency } from './calendar'
+import { buildCalendar, monthLabel, type CalendarItem } from './calendar'
 
 type Task = Pick<components['schemas']['Task'], 'id' | 'title' | 'dueDate' | 'status' | 'typeLabel'>
 
@@ -16,7 +16,6 @@ export const CALENDAR_QUESTION =
   'Do que tem prazo nas próximas semanas, o que devo tratar primeiro e porquê? Responde com pontos curtos.'
 
 const KIND_LABEL: Record<CalendarItem['kind'], string> = { task: 'Tarefa', action: 'Ação do plano', renewal: 'Renovação' }
-const URGENCY_LABEL: Record<CalendarUrgency, string | null> = { overdue: 'Em atraso', soon: 'Em breve', later: null }
 
 /**
  * "Calendário": every date the platform holds for the organization in one list: the roadmap's actions, the team's
@@ -68,21 +67,37 @@ export const ClientCalendarPage = () => <CalendarPage audience="client" />
 /** The consultant's view of one client: the roadmap as it is, validated or not. */
 export const ConsultantCalendarPage = () => <CalendarPage audience="consultant" />
 
+const OVERDUE_HEADING = 'Em atraso'
+const MS_PER_DAY = 86_400_000
+
+/** Whole days from [date] to [today], both `yyyy-MM-dd`. */
+function daysLate(date: string, today: string): number {
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / MS_PER_DAY)
+}
+
+/**
+ * What is late comes first, as one group with its count, so the rows need no badge of their own; what is not late is
+ * grouped by month. Paged over the whole list, so a group can continue on the next page.
+ */
 function Months({ items }: { items: CalendarItem[] }) {
   const paged = usePaged(items, ITEMS_PER_PAGE)
-  const months = new Map<string, CalendarItem[]>()
+  const today = todayIso()
+  const overdueTotal = items.filter((i) => i.urgency === 'overdue').length
+  const groups = new Map<string, CalendarItem[]>()
   for (const item of paged.shown) {
-    const label = monthLabel(item.date)
-    months.set(label, [...(months.get(label) ?? []), item])
+    const label = item.urgency === 'overdue' ? OVERDUE_HEADING : monthLabel(item.date)
+    groups.set(label, [...(groups.get(label) ?? []), item])
   }
   return (
     <div className="flex flex-col gap-6">
-      {[...months].map(([label, list]) => (
+      {[...groups].map(([label, list]) => (
         <section key={label} aria-label={label}>
-          <h2 className="section-title mb-2 first-letter:uppercase">{label}</h2>
+          <h2 className="section-title mb-2 first-letter:uppercase">
+            {label === OVERDUE_HEADING ? `${label} (${overdueTotal})` : label}
+          </h2>
           <Card className="overflow-hidden p-0">
             <ul className="divide-y divide-line-soft">
-              {list.map((item) => <CalendarRow key={item.id} item={item} />)}
+              {list.map((item) => <CalendarRow key={item.id} item={item} today={today} />)}
             </ul>
           </Card>
         </section>
@@ -92,17 +107,18 @@ function Months({ items }: { items: CalendarItem[] }) {
   )
 }
 
-function CalendarRow({ item }: { item: CalendarItem }) {
-  const urgency = URGENCY_LABEL[item.urgency]
+function CalendarRow({ item, today }: { item: CalendarItem; today: string }) {
+  const late = item.urgency === 'overdue' ? daysLate(item.date, today) : 0
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
       <div className="min-w-0 flex-1">
         <p className="text-[0.9375rem] font-semibold">{item.title}</p>
         <p className="text-[0.8125rem] text-ink-soft">{KIND_LABEL[item.kind]} · {item.context}</p>
       </div>
-      <div className="flex items-center gap-2 text-[0.8125rem]">
-        {urgency && <Badge tone={item.urgency === 'overdue' ? 'dark' : 'outline'}>{urgency}</Badge>}
-        <time dateTime={item.date} className="text-ink-soft">{formatDate(item.date)}</time>
+      <div className="flex flex-col items-end text-[0.8125rem]">
+        <time dateTime={item.date} className="font-semibold text-ink">{formatDate(item.date)}</time>
+        {item.urgency === 'overdue' && <span className="text-ink-soft">{late === 1 ? 'há 1 dia' : `há ${late} dias`}</span>}
+        {item.urgency === 'soon' && <Badge tone="outline">Em breve</Badge>}
       </div>
     </li>
   )
