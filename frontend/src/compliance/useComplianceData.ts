@@ -21,18 +21,18 @@ export type Audience = 'client' | 'consultant'
  * "Nothing to show", not a failure: 403 (the role cannot read it, even if the session said otherwise), 404 (no
  * roadmap yet) or 409 (register closed until validation).
  */
-const notThereYet = (error: unknown) => error instanceof ApiError && [403, 404, 409].includes(error.status)
+export const notThereYet = (error: unknown) => error instanceof ApiError && [403, 404, 409].includes(error.status)
 
 /**
  * The deadlines of every framework's current roadmap together (one roadmap per framework, assessment#6): the list,
- * then each roadmap. The client only gets validated roadmaps: nothing reaches them before the consultant approves it,
- * as with the coverage card. A roadmap gone between the two reads (404) has no deadlines; any other failure fails the
+ * then each roadmap. With [validatedOnly], always for the client: nothing reaches them before the consultant approves
+ * it, as with the coverage card. A roadmap gone between the two reads (404) has no deadlines; any other failure fails the
  * card.
  */
-function useDeadlineActions(enabled: boolean, audience: Audience) {
+export function useDeadlineActions(enabled: boolean, validatedOnly: boolean) {
   const { api } = useHost()
   const list = useApiQuery<RoadmapSummary[]>([...KEY, 'roadmaps'], ROADMAPS_PATH, { enabled })
-  const shown = (list.data ?? []).filter((r) => audience === 'consultant' || r.validated)
+  const shown = (list.data ?? []).filter((r) => !validatedOnly || r.validated)
   const roadmaps = useQueries({
     queries: shown.map(({ framework }) => {
       const path = roadmapPath(framework)
@@ -63,7 +63,7 @@ function useDeadlineActions(enabled: boolean, audience: Audience) {
 export function useComplianceData(audience: Audience) {
   const { can } = useHost()
   const summary = useApiQuery<ClientDashboard>([...KEY, 'summary'], SUMMARY_PATH, { enabled: can('dashboard', 'read') })
-  const roadmap = useDeadlineActions(can('roadmap', 'read'), audience)
+  const roadmap = useDeadlineActions(can('roadmap', 'read'), audience === 'client')
   const risks = useApiQuery<{ items: Risk[] }>([...KEY, 'risks'], TOP_RISKS_PATH, { enabled: can('risk', 'read') })
   return {
     summary,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientHero, clientSteps, clientSubtitle, pendingQuestions, riskSummary, type ClientFacts } from './clientHome'
+import { clientHero, clientSteps, clientSubtitle, pendingQuestions, type ClientFacts } from './clientHome'
 import type { AssessmentItem, HomeState } from './homeState'
 
 const draft = (answered: number): AssessmentItem => ({
@@ -18,7 +18,8 @@ const facts = (state: HomeState | null, overrides: Partial<ClientFacts> = {}): C
   assets: null,
   analysts: null,
   pending: [],
-  risks: null,
+  surfaceActive: null,
+  mayActivate: true,
   ...overrides,
 })
 
@@ -26,25 +27,29 @@ const ids = (f: ClientFacts) => clientSteps(f).map((s) => s.id)
 const current = (f: ClientFacts) => clientSteps(f).find((s) => !s.done)
 
 describe('clientSteps (the prototype checklist)', () => {
-  it('a new organization: assets, invite, submit, validation, risks; the scope is not a step', () => {
-    const f = facts({ kind: 'scope' }, { assets: 0, analysts: 0 })
-    expect(ids(f)).toEqual(['assets', 'invite', 'submit', 'validation', 'risks'])
-    expect(current(f)).toMatchObject({ id: 'assets', action: { label: 'Adicionar ativo', to: 'assets?new=1' } })
+  it('a new organization: external checks first, then assets, invite, submit and validation; the scope is not a step', () => {
+    const f = facts({ kind: 'scope' }, { assets: 0, analysts: 0, surfaceActive: false })
+    expect(ids(f)).toEqual(['surface', 'assets', 'invite', 'submit', 'validation'])
+    expect(current(f)).toMatchObject({ id: 'surface', action: { label: 'Ativar', to: 'integrations/external-surface' } })
+  })
+
+  it('who cannot authorize the checks is only sent to look', () => {
+    expect(current(facts(null, { surfaceActive: false, mayActivate: false }))?.action?.label).toBe('Ver')
   })
 
   it('leaves out the steps whose source the person cannot read', () => {
-    expect(ids(facts({ kind: 'start' }))).toEqual(['submit', 'validation', 'risks'])
+    expect(ids(facts({ kind: 'start' }))).toEqual(['submit', 'validation'])
   })
 
-  it('the invitation goes away once the team has an analyst', () => {
-    expect(ids(facts({ kind: 'start' }, { assets: 7, analysts: 1 }))).toEqual(['assets', 'submit', 'validation', 'risks'])
+  it('every step can be completed: the invitation is done once the team has an analyst', () => {
     expect(current(facts({ kind: 'start' }, { assets: 7, analysts: 0 }))).toMatchObject({ id: 'invite', action: { to: 'team' } })
+    const done = clientSteps(facts(validated, { validated: true, assets: 7, analysts: 1, surfaceActive: true }))
+    expect(done.every((s) => s.done)).toBe(true)
   })
 
-  it('a submitted assessment waits for the consulting team; a validated one leaves the risks as the current step', () => {
+  it('a submitted assessment waits for the consulting team', () => {
     expect(current(facts(waiting))?.id).toBe('validation')
     expect(current(facts(waiting))?.action).toBeUndefined()
-    expect(current(facts(validated, { validated: true }))).toMatchObject({ id: 'risks', action: { label: 'Ver riscos', to: 'risks' } })
   })
 
   it('a newer draft after a validated one keeps the validation done and asks to submit again', () => {
@@ -54,16 +59,7 @@ describe('clientSteps (the prototype checklist)', () => {
   })
 
   it('without the assessment, the steps that depend on it are left out', () => {
-    expect(ids(facts(null))).toEqual(['risks'])
-  })
-
-  it('the risks step sums up the register, as the prototype', () => {
-    const risks = { top: 'high' as const, topCount: 2, topTreated: false, total: 9, open: 5 }
-    expect(clientSteps(facts(validated, { validated: true, risks })).at(-1)?.hint)
-      .toBe('2 riscos altos por tratar · 9 riscos, 5 em aberto. Comece por esses.')
-    expect(clientSteps(facts(validated, { risks: { top: 'medium', topCount: 1, topTreated: true, total: 1, open: 1 } })).at(-1)?.hint)
-      .toBe('1 risco médio em tratamento · 1 risco, 1 em aberto. Comece por esse.')
-    expect(clientSteps(facts(validated)).at(-1)?.hint).toBe('Comece pelos riscos altos.')
+    expect(ids(facts(null))).toEqual([])
   })
 })
 
@@ -147,15 +143,3 @@ describe('pendingQuestions', () => {
   })
 })
 
-describe('riskSummary', () => {
-  it('takes the highest level present, how many are untreated and how many are open', () => {
-    expect(riskSummary([
-      { level: 'high', treatment: null },
-      { level: 'high', treatment: 'mitigate' },
-      { level: 'medium', treatment: 'accept' },
-      { level: 'low', treatment: null },
-    ])).toEqual({ top: 'high', topCount: 2, topTreated: false, total: 4, open: 3 })
-    expect(riskSummary([{ level: 'low', treatment: 'transfer' }])).toEqual({ top: 'low', topCount: 1, topTreated: true, total: 1, open: 0 })
-    expect(riskSummary([])).toBeNull()
-  })
-})

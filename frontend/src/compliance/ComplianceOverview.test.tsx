@@ -1,3 +1,4 @@
+import { SCORE_HISTORY_PATH } from '../trend/trend'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -65,6 +66,7 @@ function renderHome(
     '/organization/scope': () => SCOPE,
     '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
+    [SCORE_HISTORY_PATH]: () => ({ items: [] }),
     [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }],
     [NIS2_ROADMAP]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,

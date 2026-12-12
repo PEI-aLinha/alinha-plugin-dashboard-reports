@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ClientHomePage } from './ClientHomePage'
-import { ASSETS_COUNT_PATH, CONSULTANTS_PATH, MEMBERS_PATH, RISKS_PATH, TASKS_PATH } from '../home/useClientHomeData'
+import { ASSETS_COUNT_PATH, CONSULTANTS_PATH, MEMBERS_PATH, TASKS_PATH } from '../home/useClientHomeData'
+import { MONITORING_PATH, SURFACE_EVIDENCE_PATH } from '../home/useSurface'
+import { RISKS_PATH } from '../home/ConsultantNextSteps'
+import { CODE_EVIDENCE_PATH, MY_TASKS_PATH } from '../week/useWeekSources'
 
 afterEach(cleanup)
 
@@ -24,6 +27,13 @@ const assessment = (status: string, answered = 4) => ({
   progress: { answered, total: 10 }, createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z',
 })
 
+const monitoring = (over: object = {}) => ({ domain: 'acme.pt', active: false, hosts: [], status: null, lastError: null, ...over })
+
+const evidence = (check: string, outcome: string, informational = false) => ({
+  id: `e-${check}`, host: 'acme.pt', check, outcome, informational, details: {}, controlIds: [],
+  strength: 'TECHNICALLY_VERIFIED', collectedAt: '2026-12-10T10:00:00Z',
+})
+
 type Answers = Partial<Record<string, () => unknown>>
 
 /** A new organization by default: scope unanswered, nothing registered, nobody invited or assigned. */
@@ -35,6 +45,10 @@ function renderHome(answers: Answers = {}, can: PluginHost['can'] = () => true) 
     [MEMBERS_PATH]: () => [{ id: 'u1', name: 'Rui Almeida', email: 'rui@acme.pt', role: 'responsible' }],
     [TASKS_PATH]: () => [],
     [CONSULTANTS_PATH]: () => [],
+    [MONITORING_PATH]: () => monitoring(),
+    [SURFACE_EVIDENCE_PATH]: () => [],
+    [CODE_EVIDENCE_PATH]: () => [],
+    [MY_TASKS_PATH]: () => [],
     ...answers,
   }
   const api = vi.fn(async (path: string) => {
@@ -56,6 +70,7 @@ function renderHome(answers: Answers = {}, can: PluginHost['can'] = () => true) 
   return api
 }
 
+const weekCard = async () => (await screen.findByRole('heading', { name: 'O que fazer esta semana' })).closest('section')!
 const checklist = async () => (await screen.findByRole('heading', { name: 'O que fazer a seguir' })).closest('section')!
 const asked = (api: ReturnType<typeof vi.fn>, path: string) => api.mock.calls.some(([p]) => p === path)
 
@@ -71,11 +86,12 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     expect(screen.getByRole('link', { name: 'Ver a avaliação' }).getAttribute('href')).toBe('/org/acme/assessment')
 
     const steps = await checklist()
+    expect(await within(steps).findByText('Ativar a verificação do site e do email')).toBeTruthy()
     expect(within(steps).getByText('0 de 5 feitos')).toBeTruthy()
     expect(within(steps).getByText('Convidar o técnico de informática')).toBeTruthy()
-    // Only the current step carries its link: adding an asset opens the form.
-    expect(within(steps).getByRole('link', { name: 'Adicionar ativo' }).getAttribute('href')).toBe('/org/acme/assets?new=1')
-    expect(within(steps).queryByRole('link', { name: 'Convidar' })).toBeNull()
+    // Only the current step carries its link: the external checks come first, right after registering.
+    expect(within(steps).getByRole('link', { name: 'Ativar' }).getAttribute('href')).toBe('/org/acme/integrations/external-surface')
+    expect(within(steps).queryByRole('link', { name: 'Adicionar ativo' })).toBeNull()
   })
 
   it('before registering, the scope answers 404 and the home still asks for it', async () => {
@@ -83,24 +99,39 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     expect(await screen.findByRole('link', { name: 'Responder agora' })).toBeTruthy()
   })
 
+  it('with the checks active, the next step is adding an asset', async () => {
+    renderHome({ [MONITORING_PATH]: () => monitoring({ active: true }) })
+    const steps = await checklist()
+    expect(await within(steps).findByRole('link', { name: 'Adicionar ativo' })).toBeTruthy()
+    expect(within(steps).getByText('1 de 5 feitos')).toBeTruthy()
+  })
+
+  it('checks paused by a domain change are not done', async () => {
+    renderHome({ [MONITORING_PATH]: () => monitoring({ active: true, lastError: 'domain_changed' }) })
+    expect(await within(await checklist()).findByRole('link', { name: 'Ativar' })).toBeTruthy()
+  })
+
   it('with assets registered, the next step is inviting the technician; with an analyst, the assessment', async () => {
     renderHome({
+      [MONITORING_PATH]: () => monitoring({ active: true }),
       '/organization/scope': () => scope(true),
       [ASSETS_COUNT_PATH]: () => ({ items: [], page: 0, pageSize: 1, total: 7 }),
     })
     const steps = await checklist()
-    expect(await within(steps).findByText('1 de 5 feitos')).toBeTruthy()
+    expect(await within(steps).findByText('2 de 5 feitos')).toBeTruthy()
     expect(within(steps).getByRole('link', { name: 'Convidar' }).getAttribute('href')).toBe('/org/acme/team')
     expect(screen.queryByRole('note')).toBeNull()
     cleanup()
 
     renderHome({
+      [MONITORING_PATH]: () => monitoring({ active: true }),
       '/organization/scope': () => scope(true),
       [ASSETS_COUNT_PATH]: () => ({ items: [], page: 0, pageSize: 1, total: 7 }),
       [MEMBERS_PATH]: () => [{ id: 'u2', name: 'Pedro Almeida', email: null, role: 'analyst' }],
     })
     expect(await screen.findByRole('link', { name: 'Começar avaliação' })).toBeTruthy()
-    expect(within(await checklist()).queryByText('Convidar o técnico de informática')).toBeNull()
+    // The invitation is done, not gone: the count goes up.
+    expect(await within(await checklist()).findByText('3 de 5 feitos')).toBeTruthy()
   })
 
   it('a draft shows its progress and who still has questions to answer', async () => {
@@ -133,28 +164,72 @@ describe('ClientHomePage (dashboard-reports#22, as the prototype)', () => {
     expect(screen.getByText('A avaliação foi submetida. Avisamos quando os resultados estiverem validados.')).toBeTruthy()
   })
 
-  it('once validated, the risks step sums up the register', async () => {
+  it('once validated, the high risks are on this week\'s list and the finished checklist goes away', async () => {
     const api = renderHome({
       '/organization/scope': () => scope(true),
       [ASSESSMENTS_PATH]: () => ({ items: [assessment('validated', 10)], page: 0, pageSize: 100, total: 1 }),
       [MEMBERS_PATH]: () => [{ id: 'u2', name: 'Pedro Almeida', email: null, role: 'analyst' }],
       [ASSETS_COUNT_PATH]: () => ({ items: [], page: 0, pageSize: 1, total: 7 }),
       [RISKS_PATH]: () => ({
-        items: [{ level: 'high', treatment: null }, { level: 'high', treatment: null }, { level: 'low', treatment: 'accept' }],
+        items: [{ level: 'high', status: 'open' }, { level: 'high', status: 'open' }, { level: 'low', status: 'accepted' }],
         page: 0, pageSize: 100, total: 3,
       }),
-    }, (resource) => resource !== 'dashboard')
-    const steps = await checklist()
-    expect(await within(steps).findByText('2 riscos altos por tratar · 3 riscos, 2 em aberto. Comece por esses.')).toBeTruthy()
-    expect(within(steps).getByRole('link', { name: 'Ver riscos' }).getAttribute('href')).toBe('/org/acme/risks')
+      [MONITORING_PATH]: () => monitoring({ active: true }),
+    }, (resource) => resource !== 'dashboard' && resource !== 'roadmap')
+    const week = await weekCard()
+    expect(await within(week).findByText('Acompanhar 2 riscos altos em aberto')).toBeTruthy()
+    expect(within(week).getByRole('link', { name: 'Ver riscos' }).getAttribute('href')).toBe('/org/acme/risks')
+    await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'O que fazer a seguir' })).toBeNull())
     expect(screen.getByRole('link', { name: 'Ver resultados' }).getAttribute('href')).toBe('/org/acme/assessment/results')
     expect(asked(api, RISKS_PATH)).toBe(true)
   })
 
-  it('before validation, the register is not asked for (it answers 409 to the client)', async () => {
+  it('before validation, neither the register nor the roadmaps are asked for', async () => {
     const api = renderHome({ '/organization/scope': () => scope(true) })
     await checklist()
+    await weekCard()
     expect(asked(api, RISKS_PATH)).toBe(false)
+    expect(asked(api, '/assessment/roadmaps')).toBe(false)
+  })
+
+  it('before validation, shows what the external checks found, and lists the failures for this week', async () => {
+    renderHome({
+      '/organization/scope': () => scope(true),
+      [MONITORING_PATH]: () => monitoring({ active: true, status: 'ACTIVE' }),
+      [SURFACE_EVIDENCE_PATH]: () => [evidence('dmarc', 'FAIL'), evidence('spf', 'PASS'), evidence('caa', 'FAIL', true)],
+    })
+    const found = (await screen.findByRole('heading', { name: 'O que encontrámos no seu site e email' })).closest('section')!
+    expect(within(found).getByText('1 verificação passou · 1 falhou')).toBeTruthy()
+    expect(within(found).getByText('Política contra emails falsificados (DMARC)')).toBeTruthy()
+    expect(within(found).getByRole('link', { name: 'Ver os resultados completos' }).getAttribute('href'))
+      .toBe('/org/acme/integrations/external-surface')
+    const week = await weekCard()
+    expect(await within(week).findByText('Corrigir 1 falha no site e no email')).toBeTruthy()
+    expect(within(week).getByText('Começar a avaliação')).toBeTruthy()
+  })
+
+  it('while the first check runs, says so', async () => {
+    renderHome({ [MONITORING_PATH]: () => monitoring({ active: true, status: 'PENDING' }) })
+    expect(await screen.findByText('A primeira verificação está a decorrer. Os resultados aparecem aqui.')).toBeTruthy()
+  })
+
+  it('this week: open tasks of mine and late ones of the team', async () => {
+    const task = (id: string, dueDate: string | null) => ({ id, title: `Tarefa ${id}`, dueDate, status: 'open', assigneeId: 'u2', type: 'x' })
+    renderHome({ [MY_TASKS_PATH]: () => [task('m', null)], [TASKS_PATH]: () => [task('m', null), task('t', '2020-01-01')] })
+    const week = await weekCard()
+    expect(await within(week).findByText('1 tarefa da equipa com o prazo ultrapassado')).toBeTruthy()
+    expect(within(week).getByText('Fazer 1 tarefa que tem por fazer')).toBeTruthy()
+  })
+
+  it('this week: says when part could not be checked, and never calls what it may not read', async () => {
+    renderHome({ [CODE_EVIDENCE_PATH]: () => { throw new ApiError(500, CODE_EVIDENCE_PATH) } })
+    const week = await weekCard()
+    expect(await within(week).findByText('Não foi possível verificar tudo.')).toBeTruthy()
+    expect(within(week).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    cleanup()
+    const api = renderHome({}, (resource) => !['external-surface', 'code-repository'].includes(resource))
+    await weekCard()
+    for (const path of [MONITORING_PATH, SURFACE_EVIDENCE_PATH, CODE_EVIDENCE_PATH]) expect(asked(api, path)).toBe(false)
   })
 
   it('shows the NIS2 classification and the consulting team in the context', async () => {

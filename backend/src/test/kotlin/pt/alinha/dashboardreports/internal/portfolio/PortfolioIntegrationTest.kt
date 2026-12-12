@@ -11,10 +11,13 @@ import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasCollected
 import pt.alinha.dashboardreports.internal.readmodel.ProjectionEvent
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelDatabase
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
 import pt.alinha.dashboardreports.internal.readmodel.RoadmapWasValidated
+import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceStrength
 import pt.alinha.pluginapi.TenantId
 import java.time.Instant
 import java.util.UUID
@@ -157,6 +160,40 @@ class PortfolioIntegrationTest {
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].overdueActions") { value(0) }
             jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("overdueActions")) }
+        }
+    }
+
+    private fun check(tenant: TenantId, outcome: EvidenceOutcome, at: Instant = T0) = EvidenceWasCollected(
+        tenant, "external-surface", UUID.randomUUID(), setOf("PR.DS-02"), outcome, EvidenceStrength.TECHNICALLY_VERIFIED, at,
+    )
+
+    @Test
+    fun `the failed checks of the latest run are counted, earlier runs are history`() {
+        deliver(
+            client,
+            evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2),
+            check(client, EvidenceOutcome.NOT_SATISFIED, T0.minusSeconds(3600)),
+            check(client, EvidenceOutcome.NOT_SATISFIED),
+            check(client, EvidenceOutcome.SATISFIED),
+        )
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].failedChecks") { value(1) } }
+    }
+
+    @Test
+    fun `a client with failed checks and no evaluation has an entry, with no assessment figures`() {
+        deliver(client, check(client, EvidenceOutcome.NOT_SATISFIED))
+        deliver(otherClient, check(otherClient, EvidenceOutcome.SATISFIED))
+        deliver(notMine, check(notMine, EvidenceOutcome.NOT_SATISFIED))
+
+        asConsultant(client.value, otherClient.value).andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].tenantId") { value(client.value.toString()) }
+            jsonPath("$.items[0].failedChecks") { value(1) }
+            jsonPath("$.items[0].coverage") { value(null as Any?) }
+            jsonPath("$.items[0].lastAssessedAt") { value(null as Any?) }
+            jsonPath("$.items[0].pendingValidations") { value(0) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("openGaps", "overdueActions")) }
         }
     }
 

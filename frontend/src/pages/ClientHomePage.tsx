@@ -6,6 +6,10 @@ import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { clientHero, clientSteps, clientSubtitle, type ClientFacts, type ClientHero } from '../home/clientHome'
 import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
 import { useClientHomeData, type Consultant } from '../home/useClientHomeData'
+import { SurfaceResults } from '../home/SurfaceResults'
+import { isMonitored, useSurface } from '../home/useSurface'
+import { useClientWeek } from '../week/useWeekSources'
+import { WeekCard } from '../week/WeekCard'
 import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { formatPhone, telHref } from '../phone'
@@ -93,7 +97,9 @@ function Consultants({ consultants }: { consultants: Consultant[] }) {
 export function ClientHomePage() {
   const { user, organization, can } = useHost()
   const data = useHomeData()
-  const extras = useClientHomeData(data.validated)
+  const extras = useClientHomeData()
+  const { monitoring } = useSurface()
+  const week = useClientWeek(data)
   const header = (subtitle: string) => <PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />
   const fallbackSubtitle = organization ? endSentence(`O ponto de situação de ${organization.name}`) : clientSubtitle(null)
 
@@ -108,7 +114,8 @@ export function ClientHomePage() {
     assets: extras.assets,
     analysts: extras.analysts,
     pending: extras.pending,
-    risks: extras.risks,
+    surfaceActive: monitoring.data ? isMonitored(monitoring.data) : null,
+    mayActivate: can('external-surface', 'activate'),
   }
   const hero = clientHero(facts)
   const showDashboard = data.validated && can('dashboard', 'read')
@@ -129,8 +136,11 @@ export function ClientHomePage() {
         </Note>
       )}
       {hero && <Hero hero={hero} />}
-      <NextSteps steps={steps} />
-      {showDashboard && <ComplianceOverview />}
+      <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to) }))} isPending={week.isPending}
+        failed={week.failed} onRetry={week.retry} />
+      {/* Once every step is done the list has nothing left to say. */}
+      {steps.some((s) => !s.done) && <NextSteps steps={steps} />}
+      {showDashboard ? <ComplianceOverview /> : <SurfaceResults />}
       <section aria-label="Contexto"
         className="grid gap-x-10 gap-y-4 border-t border-line-soft pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <Nis2 scope={data.scope} />

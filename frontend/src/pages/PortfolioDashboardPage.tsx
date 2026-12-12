@@ -4,6 +4,9 @@ import type { PortfolioSummaryDto } from '@alinha/api-client'
 import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { Badge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
 import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
+import { todayIso } from '../compliance/compliance'
+import { WorkQueueCard } from '../portfolio/WorkQueueCard'
+import { buildWorkQueue, countByClient } from '../portfolio/workQueue'
 
 const STATUS_LABEL: Record<ClientStatus, string> = {
   attention: 'Precisa de atenção',
@@ -49,6 +52,8 @@ export function PortfolioDashboardPage() {
   if (summary.isError && !notYet) return <>{header}<ErrorState error={summary.error} onRetry={() => summary.refetch()} /></>
 
   const rows = portfolioRows(organizations, summary.data?.items ?? [])
+  const queue = buildWorkQueue(organizations, summary.data?.items ?? [], todayIso())
+  const queued = countByClient(queue)
   // Without the figures, or when no client's count is known, the cards say "—", never a 0 nobody counted (#23).
   const noCounts = rows.some((r) => r.summary) && !rows.some((r) => r.summary && hasWorkflowCounts(r.summary))
   const needAttention = notYet || noCounts ? null : rows.filter((r) => clientStatus(r.summary) === 'attention').length
@@ -68,6 +73,12 @@ export function PortfolioDashboardPage() {
       ),
     },
     { id: 'status', header: 'Estado', cell: ({ row }) => <StatusCell row={row.original} />, meta: { width: 260 } },
+    {
+      id: 'queue',
+      header: 'Na fila',
+      cell: ({ row }) => queued.get(row.original.organization.id) ?? '',
+      meta: { width: 90, align: 'right' },
+    },
     { id: 'coverage', header: 'Cobertura', cell: ({ row }) => formatPercent(row.original.summary?.coverage), meta: { width: 110, align: 'right' } },
     { id: 'gaps', header: 'Lacunas', cell: ({ row }) => formatNumber(gaps(row.original)), meta: { width: 100, align: 'right' } },
     {
@@ -91,6 +102,11 @@ export function PortfolioDashboardPage() {
         <Stat label="Precisam de atenção" value={formatNumber(needAttention)} />
         <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Avaliações submetidas à espera da sua validação." />
       </div>
+      {summary.data && (
+        <div className="mb-6">
+          <WorkQueueCard queue={queue} clients={rows.length} />
+        </div>
+      )}
       <DataTable
         data={rows}
         columns={columns}

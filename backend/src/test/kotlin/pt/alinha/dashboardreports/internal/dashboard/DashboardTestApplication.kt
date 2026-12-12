@@ -69,6 +69,10 @@ import java.util.concurrent.ConcurrentHashMap
     DashboardReportsPlugin::class, ReadModelProjector::class, ClientDashboardQuery::class, ClientDashboardController::class,
     CatalogueRegistry::class, AuditActor::class, JpaAuditTrail::class,
     ComplianceSummaryQuery::class,
+    pt.alinha.dashboardreports.internal.history.ScoreSnapshots::class,
+    pt.alinha.dashboardreports.internal.web.ScoreHistoryController::class,
+    pt.alinha.dashboardreports.internal.report.ReportDetails::class,
+    pt.alinha.dashboardreports.internal.traceability.TraceabilityService::class,
     ComplianceReportQuery::class, ComplianceReportPdf::class, ComplianceReportService::class,
     ReportController::class, ReportProblems::class,
 )

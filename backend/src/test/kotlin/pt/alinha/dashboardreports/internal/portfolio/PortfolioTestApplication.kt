@@ -44,6 +44,7 @@ import pt.alinha.dashboardreports.internal.web.PortfolioController
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class, AssignedTenantReader::class,
     DashboardReportsPlugin::class, ReadModelProjector::class, ComplianceSummaryQuery::class,
     PortfolioQuery::class, PortfolioController::class,
+    pt.alinha.dashboardreports.internal.history.ScoreSnapshots::class,
 )
 class PortfolioTestApplication {
     @Bean

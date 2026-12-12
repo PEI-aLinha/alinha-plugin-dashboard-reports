@@ -7,11 +7,14 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.springframework.stereotype.Component
+import pt.alinha.dashboardreports.internal.history.ScoreTrend
+import pt.alinha.riskassets.api.RiskLevel
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -33,25 +36,87 @@ class ComplianceReportPdf {
                 "Resultados validados pela consultoria aLinha. Gerado a ${date(report.generatedAt)}.",
                 text.regular, 10f, grey = true,
             )
-            report.frameworks.forEach { framework ->
-                text.space(18f)
-                text.paragraph(framework.title, text.bold, 13f)
-                text.paragraph("Versão ${framework.catalogueVersion} do catálogo", text.regular, 10f, grey = true)
-                text.space(3f)
-                text.paragraph(
-                    "Avaliação de ${date(framework.evaluatedAt)} · cobertura de ${coverage(framework.coverage)} · " +
-                        "medidas por cumprir: ${framework.openGaps ?: UNKNOWN}",
-                    text.regular, 11f,
-                )
-                text.paragraph(
-                    "Plano de ação validado a ${date(framework.validatedAt)} por ${framework.validatedBy ?: UNKNOWN}.",
-                    text.regular, 11f,
-                )
-            }
+            report.frameworks.forEach { frameworkSection(text, it) }
+            risks(text, report)
+            plan(text, report)
         }
         val out = ByteArrayOutputStream()
         document.save(out)
         out.toByteArray()
+    }
+
+    private fun frameworkSection(text: Text, framework: ReportedFramework) {
+        text.space(18f)
+        text.paragraph(framework.title, text.bold, 13f)
+        text.paragraph("Versão ${framework.catalogueVersion} do catálogo", text.regular, 10f, grey = true)
+        text.space(3f)
+        text.paragraph(
+            "Avaliação de ${date(framework.evaluatedAt)} · cobertura de ${coverage(framework.coverage)} · " +
+                "medidas por cumprir: ${framework.openGaps ?: UNKNOWN}",
+            text.regular, 11f,
+        )
+        text.paragraph(trend(framework.trend), text.regular, 11f)
+        text.paragraph(
+            "Documento gerado automaticamente, validado por ${framework.validatedBy ?: UNKNOWN} em ${date(framework.validatedAt)}.",
+            text.regular, 11f,
+        )
+        controls(text, framework)
+    }
+
+    /** "subiu 6 pontos em 30 dias"; no trend is said as such, never as "0 pontos". */
+    private fun trend(trend: ScoreTrend?): String {
+        if (trend == null) return "Evolução: ainda não há histórico suficiente para mostrar."
+        val points = abs(trend.deltaPoints)
+        val unit = if (points == 1) "ponto" else "pontos"
+        val change = when {
+            trend.deltaPoints > 0 -> "subiu $points $unit"
+            trend.deltaPoints < 0 -> "desceu $points $unit"
+            else -> "manteve-se"
+        }
+        return "Evolução: $change em ${trend.days} dias."
+    }
+
+    private fun controls(text: Text, framework: ReportedFramework) {
+        text.space(6f)
+        text.paragraph("Medidas avaliadas e provas", text.bold, 11f)
+        if (framework.controlsHeldBack) {
+            text.paragraph("Há uma reavaliação à espera de validação: as medidas aparecem depois dela.", text.regular, 10f, grey = true)
+            return
+        }
+        if (framework.controls.isEmpty()) {
+            text.paragraph("Sem medidas avaliadas.", text.regular, 10f, grey = true)
+            return
+        }
+        framework.controls.forEach { control ->
+            text.paragraph("${STATUS[control.status.lowercase()] ?: control.status} · ${control.id} · ${control.title}", text.regular, 10f)
+            val proof = control.evidence.joinToString("; ") {
+                "${it.provider}, ${date(it.collectedAt)}, ${if (it.satisfied) "cumpre" else "falha"}"
+            }
+            text.paragraph("Prova: ${proof.ifEmpty { "nenhuma recolhida automaticamente" }}", text.regular, 9f, grey = true)
+        }
+    }
+
+    private fun risks(text: Text, report: ComplianceReport) {
+        text.space(18f)
+        text.paragraph("Riscos", text.bold, 13f)
+        text.paragraph("Riscos registados: ${report.riskCount ?: UNKNOWN}.", text.regular, 11f)
+        report.risks.forEach { text.paragraph("- ${it.title} (nível ${LEVEL.getValue(it.level)})", text.regular, 10f) }
+    }
+
+    private fun plan(text: Text, report: ComplianceReport) {
+        text.space(18f)
+        text.paragraph("Plano de ação", text.bold, 13f)
+        if (report.actionPlan.isEmpty()) {
+            text.paragraph("Nenhuma ação atribuída a um responsável.", text.regular, 10f, grey = true)
+            return
+        }
+        report.actionPlan.forEach {
+            text.paragraph(
+                "- ${it.title} · ${if (it.done) "concluída" else "por fazer"} · responsável: ${it.ownerName ?: UNKNOWN}" +
+                    " · prazo: ${it.dueDate?.let(DAY::format) ?: UNKNOWN}",
+                text.regular, 10f,
+            )
+        }
     }
 
     /** `0.666…` → `66%` (rounded down, so never more than the engine computed); unknown → "—". */
@@ -158,6 +223,9 @@ class ComplianceReportPdf {
         const val BOTTOM = 56f
         const val BLACK = 0f
         const val GREY = 0.35f
+        val STATUS = mapOf("compliant" to "Cumprida", "partial" to "Parcial", "gap" to "Por cumprir")
+        val LEVEL = mapOf(RiskLevel.HIGH to "alto", RiskLevel.MEDIUM to "médio", RiskLevel.LOW to "baixo")
+        val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
         val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.of("Europe/Lisbon"))
     }
 }

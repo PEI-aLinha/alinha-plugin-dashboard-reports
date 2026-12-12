@@ -45,6 +45,31 @@ function renderPage(api: (path: string) => Promise<unknown>, organizations: Host
 }
 
 describe('PortfolioDashboardPage', () => {
+  it('work queue: validations first, then failed checks and clients without results, each with its link', async () => {
+    renderPage(async () => ({
+      items: [summary(ACME.id, { failedChecks: 2 }), summary(BETA.id, { pendingValidations: 1 })],
+    }))
+    const queue = (await screen.findByRole('heading', { name: 'Fila de trabalho' })).closest('section')!
+    expect(within(queue).getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual([
+      'Beta, S.A.: Validar a avaliação',
+      'Acme, Lda.: 2 verificações automáticas falharam',
+      'Gama, Lda.: Ainda sem resultados',
+    ])
+    expect(within(queue).getByRole('link', { name: 'Validar' }).getAttribute('href')).toBe('/portfolio/beta/assessment/review')
+    expect(within(queue).getByText('3 de 3 clientes precisam de si; 0 estão em ordem.')).toBeTruthy()
+  })
+
+  it('work queue: filters by type', async () => {
+    renderPage(async () => ({
+      items: [summary(ACME.id, { failedChecks: 2 }), summary(BETA.id, { pendingValidations: 1 })],
+    }))
+    const queue = (await screen.findByRole('heading', { name: 'Fila de trabalho' })).closest('section')!
+    fireEvent.click(within(queue).getByRole('button', { name: 'Validações (1)' }))
+    expect(within(queue).getAllByRole('listitem')).toHaveLength(1)
+    fireEvent.click(within(queue).getByRole('button', { name: 'Tudo (3)' }))
+    expect(within(queue).getAllByRole('listitem')).toHaveLength(3)
+  })
+
   it('lists every client, the ones needing attention first, with why', async () => {
     renderPage(async () => ({
       items: [summary(ACME.id, { coverage: 0.8 }), summary(BETA.id, { pendingValidations: 2, overdueActions: 1 })],

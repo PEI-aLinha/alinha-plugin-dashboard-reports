@@ -23,6 +23,7 @@ import pt.alinha.core.tenant.internal.JwtTenantContext
 @Import(
     JwtTenantContext::class, HibernateTenantResolver::class, AsyncListenersConfig::class,
     ReadModelProjector::class, ProjectionReplay::class, ComplianceSummaryQuery::class, ReadModelListeners::class,
+    pt.alinha.dashboardreports.internal.history.ScoreSnapshots::class,
 )
 class ReadModelTestApplication
 

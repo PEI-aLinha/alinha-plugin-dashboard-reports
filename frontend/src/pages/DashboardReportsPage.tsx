@@ -8,6 +8,8 @@ import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { ConsultantNextSteps } from '../home/ConsultantNextSteps'
+import { useConsultantWeek } from '../week/useWeekSources'
+import { WeekCard } from '../week/WeekCard'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -136,6 +138,14 @@ function HomeBody({ header, step, fallback, validated, children }: {
   )
 }
 
+function ConsultantWeek() {
+  const week = useConsultantWeek(useHomeData())
+  return (
+    <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to) }))} isPending={week.isPending}
+      failed={week.failed} onRetry={week.retry} />
+  )
+}
+
 /** Consultant overview of one client (`/portfolio/:org/dashboard`): the client's state and what is pending. */
 export function ConsultantOverviewPage() {
   const { organization, can } = useHost()
@@ -152,6 +162,7 @@ export function ConsultantOverviewPage() {
         body: 'Sem acesso à avaliação não é possível mostrar o ponto de situação.',
       }}
     >
+      <ConsultantWeek />
       <ConsultantNextSteps />
     </HomeBody>
   )

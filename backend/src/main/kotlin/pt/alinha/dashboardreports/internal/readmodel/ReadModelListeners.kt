@@ -7,8 +7,10 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
+import pt.alinha.assessment.events.ComplianceStateChanged
 import pt.alinha.assessment.events.RoadmapValidated
 import pt.alinha.core.tenant.TenantContext
+import pt.alinha.dashboardreports.internal.history.ScoreSnapshots
 import pt.alinha.organization.events.ConsultantAssigned
 import pt.alinha.pluginapi.DomainEvent
 import pt.alinha.pluginapi.EvidenceCollected
@@ -26,6 +28,7 @@ class ReadModelListeners(
     private val tenants: TenantContext,
     private val tx: TransactionTemplate,
     private val projector: ReadModelProjector,
+    private val snapshots: ScoreSnapshots,
 ) {
     /**
      * The Compliance Engine's figures travel with the event (assessment#50), so they always belong to this evaluation,
@@ -52,8 +55,21 @@ class ReadModelListeners(
      */
     @Async
     @TransactionalEventListener(fallbackExecution = true)
-    fun on(event: RoadmapValidated) = project(event) {
+    fun on(event: RoadmapValidated) = project(event, snapshot = true) {
         RoadmapWasValidated(event.tenantId, event.assessmentId, event.validatedBy, event.occurredAt)
+    }
+
+    /**
+     * The live state of a validated assessment changed (assessment#70): a point of the score history, in the same
+     * delivery. The stored results do not change with it, so the point is the same figure on a new day, or the same
+     * day's point again (one per day and framework). Nothing is projected.
+     */
+    @Async
+    @TransactionalEventListener(fallbackExecution = true)
+    fun on(event: ComplianceStateChanged) {
+        tenants.runAs(event) {
+            retryOnConflict { snapshots.recordCurrent(ScoreSnapshots.dayOf(event.occurredAt)) }
+        }
     }
 
     @Async
@@ -82,8 +98,16 @@ class ReadModelListeners(
      * and correlation id, and the publication stays incomplete (a replay of the tenant rebuilds the read models).
      * [projection] only maps the event: it runs as the event's tenant, inside the transaction, and reads nothing.
      */
-    private fun project(event: DomainEvent, projection: () -> ProjectionEvent) {
-        tenants.runAs(event) { retryOnConflict { tx.executeWithoutResult { projector.apply(projection()) } } }
+    private fun project(event: DomainEvent, snapshot: Boolean = false, projection: () -> ProjectionEvent) {
+        tenants.runAs(event) {
+            retryOnConflict {
+                tx.executeWithoutResult {
+                    projector.apply(projection())
+                    // After the projection, in the same transaction: the point sees the validation it is taken for.
+                    if (snapshot) snapshots.recordCurrent(ScoreSnapshots.dayOf(event.occurredAt))
+                }
+            }
+        }
     }
 
     internal companion object {

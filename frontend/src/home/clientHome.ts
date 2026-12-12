@@ -14,18 +14,6 @@ export interface PendingQuestions {
   count: number
 }
 
-export type RiskLevel = 'low' | 'medium' | 'high'
-
-/** The register in one line: its highest level, how many risks have it and how many are still open. */
-export interface RiskSummary {
-  top: RiskLevel
-  topCount: number
-  /** Every risk of the top level has a treatment decided. */
-  topTreated: boolean
-  total: number
-  open: number
-}
-
 export interface ClientFacts {
   scopeAnswered: boolean
   /** Null when the person cannot read the assessment: the steps and the card about it are left out. */
@@ -39,8 +27,10 @@ export interface ClientFacts {
   /** How many analysts the team has; null when the person cannot read the team or it failed to load. */
   analysts: number | null
   pending: readonly PendingQuestions[]
-  /** Null before validation, without `risk:read` or with an empty register. */
-  risks: RiskSummary | null
+  /** The external-surface checks are on; null without `external-surface:read`, loading or failed. */
+  surfaceActive: boolean | null
+  /** Only the Designated Officer authorizes them. */
+  mayActivate: boolean
 }
 
 export interface Link {
@@ -79,12 +69,6 @@ const SUBMIT_STEP = 'submit'
 const SAVED = 'o progresso fica guardado'
 const TEAM = 'a equipa de consultoria'
 
-const LEVEL_WORD: Record<RiskLevel, [one: string, many: string]> = {
-  high: ['risco alto', 'riscos altos'],
-  medium: ['risco médio', 'riscos médios'],
-  low: ['risco baixo', 'riscos baixos'],
-}
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 const submitted = (state: HomeState | null) => state?.kind === 'waiting' || state?.kind === 'validated'
@@ -97,20 +81,22 @@ const REVIEW_AND_SUBMIT = 'Rever e submeter'
 
 const isValidated = (facts: ClientFacts) => facts.validated || facts.state?.kind === 'validated'
 
-function risksHint(risks: RiskSummary | null): string {
-  if (!risks) return 'Comece pelos riscos altos.'
-  const [one, many] = LEVEL_WORD[risks.top]
-  const those = risks.topCount === 1 ? 'esse' : 'esses'
-  return `${plural(risks.topCount, one, many)} ${risks.topTreated ? 'em tratamento' : 'por tratar'} · `
-    + `${plural(risks.total, 'risco', 'riscos')}, ${risks.open} em aberto. Comece por ${those}.`
-}
-
 /**
- * The checklist, in the prototype's order. Only the steps whose source the person can read; the invitation goes
- * away once the team has an analyst. The scope is not a step: the page asks for it in a note above the card.
+ * The checklist: the external checks (value on the first day), then the prototype's order. Only the steps whose source
+ * the person can read, and each can be completed. The scope is not a step: the page asks for it in a note above the
+ * card. What is ongoing (risks, deadlines, tasks) is in the week's list, not here.
  */
 export function clientSteps(facts: ClientFacts): ClientStep[] {
   const steps: ClientStep[] = []
+  if (facts.surfaceActive !== null) {
+    steps.push({
+      id: 'surface',
+      label: 'Ativar a verificação do site e do email',
+      hint: 'Sem instalar nada: vemos o que qualquer pessoa consegue ver a partir da internet.',
+      done: facts.surfaceActive,
+      action: { label: facts.mayActivate ? 'Ativar' : 'Ver', to: 'integrations/external-surface' },
+    })
+  }
   if (facts.assets !== null) {
     steps.push({
       id: 'assets',
@@ -120,12 +106,12 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
       action: { label: 'Adicionar ativo', to: 'assets?new=1' },
     })
   }
-  if (facts.analysts === 0) {
+  if (facts.analysts !== null) {
     steps.push({
       id: 'invite',
       label: 'Convidar o técnico de informática',
       hint: 'Quem trata dos servidores e da rede. Recebe um convite por e-mail e só vê o que lhe pedir.',
-      done: false,
+      done: facts.analysts > 0,
       action: { label: 'Convidar', to: 'team' },
     })
   }
@@ -146,13 +132,6 @@ export function clientSteps(facts: ClientFacts): ClientStep[] {
       },
     )
   }
-  steps.push({
-    id: 'risks',
-    label: 'Acompanhar os riscos e o plano de ação',
-    hint: risksHint(facts.risks),
-    done: false,
-    action: isValidated(facts) ? { label: 'Ver riscos', to: 'risks' } : undefined,
-  })
   return steps
 }
 
@@ -246,23 +225,4 @@ export function pendingQuestions(
   return [...counts]
     .map(([id, count]) => ({ name: names.get(id) ?? null, count }))
     .sort((a, b) => b.count - a.count)
-}
-
-const LEVEL_ORDER: readonly RiskLevel[] = ['high', 'medium', 'low']
-
-/**
- * The register in one line, as the prototype's last step says it. A risk without a treatment is "por tratar"; one
- * being mitigated is still open; accepted, transferred or avoided ones are closed.
- */
-export function riskSummary(risks: readonly { level: RiskLevel; treatment: string | null }[]): RiskSummary | null {
-  const top = LEVEL_ORDER.find((level) => risks.some((r) => r.level === level))
-  if (!top) return null
-  const topRisks = risks.filter((r) => r.level === top)
-  return {
-    top,
-    topCount: topRisks.length,
-    topTreated: topRisks.every((r) => r.treatment !== null),
-    total: risks.length,
-    open: risks.filter((r) => r.treatment === null || r.treatment === 'mitigate').length,
-  }
 }

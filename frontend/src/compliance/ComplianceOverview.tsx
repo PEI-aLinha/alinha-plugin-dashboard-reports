@@ -20,6 +20,7 @@ import {
 import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
 import { exportReport } from '../report/report'
+import { ScoreTrendCard } from '../trend/ScoreTrendCard'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -46,6 +47,7 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
         <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
           {(d) => <Coverage dashboard={d} />}
         </Widget>
+        <ScoreTrendCard />
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
           missing="Os prazos do plano de ação ainda não aparecem aqui.">
           {(r) => <Deadlines actions={r.actions} />}
@@ -175,7 +177,7 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
 function Deadlines({ actions }: { actions: FrameworkAction[] }) {
   const { overdue, upcoming } = deadlines(actions, todayIso())
   if (overdue.length === 0 && upcoming.length === 0) {
-    return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
+    return <p className="text-sm text-ink-soft">Não há prazos do plano de ação por cumprir.</p>
   }
   return (
     <div className="flex flex-col gap-3">

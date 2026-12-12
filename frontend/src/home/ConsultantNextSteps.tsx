@@ -13,6 +13,8 @@ const KEY = ['dashboard-reports', 'consultant-steps'] as const
 /** The contract's largest page. An SME has far fewer critical assets and risks than this. */
 export const CRITICAL_ASSETS_PATH = '/risk-assets/assets?criticality=high&page=0&pageSize=100'
 export const RISKS_PATH = '/risk-assets/risks?page=0&pageSize=100'
+/** The register is read once for the steps and the week's list. */
+export const RISKS_QUERY_KEY = [...KEY, 'risks'] as const
 
 /**
  * The client's critical assets and risk register, each under its own permission and only once the client has
@@ -24,7 +26,7 @@ function useStepSources(reviewing: boolean) {
   const assets = useApiQuery<{ items: Asset[]; total: number }>([...KEY, 'critical-assets'], CRITICAL_ASSETS_PATH, {
     enabled: reviewing && can('asset', 'read'),
   })
-  const risks = useApiQuery<{ items: Risk[]; total: number }>([...KEY, 'risks'], RISKS_PATH, {
+  const risks = useApiQuery<{ items: Risk[]; total: number }>(RISKS_QUERY_KEY, RISKS_PATH, {
     enabled: reviewing && can('risk', 'read'),
   })
   return {

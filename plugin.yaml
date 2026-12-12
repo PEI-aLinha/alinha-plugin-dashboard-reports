@@ -12,6 +12,7 @@ consumes:         # events it consumes (read models, #2)
   - RiskRegistered
   - EvidenceCollected
   - ConsultantAssigned
+  - ComplianceStateChanged   # a point of the score history (dashboard-reports#12)
 # RBAC resources. Which role gets each one lives only in DashboardReportsPlugin.kt (rolePermissions).
 permissions:
   - portfolio:read   # the consultant's portfolio dashboard (#3), across every assigned client
