@@ -27,7 +27,7 @@ const clientPath = (row: PortfolioRow) => `/portfolio/${encodeURIComponent(row.o
  */
 /** Asked of the portfolio assistant, which reads each client with its own tools and names the client of every fact. */
 export const PORTFOLIO_QUESTION =
-  'Dos meus clientes, quais precisam de mim primeiro esta semana e porquê? Responde com um ponto curto por cliente, a começar pelo mais urgente.'
+  'Usa o resumo da carteira e diz-me quais são os três clientes que precisam de mim primeiro esta semana e porquê, com um ponto curto por cliente. Não leias a ficha de cada cliente.'
 
 export function PortfolioDashboardPage() {
   const { organizations = [], can } = useHost()
