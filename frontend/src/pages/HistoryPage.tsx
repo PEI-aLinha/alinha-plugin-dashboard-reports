@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { formatDateTime, SYSTEM_NAME, SYSTEM_SUBJECT, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Button, Card, DateInput, EmptyState, ErrorState, Field, HistoryList, PageHeader, Select, SkeletonRows, type HistoryItem } from '@alinha/ui'
+import { Button, Card, DateInput, EmptyState, ErrorState, Field, HistoryList, PageHeader, Select, SkeletonRows, usePaneMode, type HistoryItem } from '@alinha/ui'
 import { PageAi, type AiQuestion } from '../PageAi'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
 import { actionLabel, actorLabel, contextLabel, detailsText, ENTITY_TYPES, isRiskLinkChange, RISK_LINKS, RISK_LINKS_LABEL } from '../history/labels'
@@ -64,6 +64,7 @@ const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
  */
 export function HistoryPage() {
   const { user } = useHost()
+  const inPane = usePaneMode()
   const [filters, setFilters] = useState<HistoryFilters>(NO_FILTERS)
   const [page, setPage] = useState(0)
   const badRange = invalidRange(filters)
@@ -102,6 +103,33 @@ export function HistoryPage() {
     if (settled && page > lastPage) setPage(lastPage)
   }, [settled, page, lastPage])
 
+  const filterForm = (
+    <form role="search" aria-label="Filtrar o histórico" onSubmit={(e) => e.preventDefault()} className={inPane ? 'mb-3 mt-2 grid gap-3' : 'mb-5 grid gap-4 md:grid-cols-4'}>
+      <Field label="Sobre">
+        {(p) => <Select id={p.id} value={filters.entityType} onChange={(v) => change({ entityType: v })} options={ENTITY_OPTIONS} />}
+      </Field>
+      <Field label="Quem">
+        {(p) => (
+          <Select id={p.id} value={filters.actor} onChange={(v) => change({ actor: v as HistoryFilters['actor'] })} options={actorOptions(!!user)} />
+        )}
+      </Field>
+      <Field label="Desde" optional>
+        {(p) => <DateInput id={p.id} value={filters.fromDay} onChange={(day) => change({ fromDay: day })} />}
+      </Field>
+      <Field label="Até" optional error={badRange ? 'Esta data é anterior à data "Desde".' : undefined}>
+        {(p) => (
+          <DateInput
+            id={p.id}
+            value={filters.toDay}
+            describedBy={p.describedBy}
+            invalid={p.invalid}
+            onChange={(day) => change({ toDay: day })}
+          />
+        )}
+      </Field>
+    </form>
+  )
+
   return (
     <>
       <PageHeader
@@ -110,30 +138,12 @@ export function HistoryPage() {
       />
       <PageAi questions={AI_QUESTIONS} />
 
-      <form role="search" aria-label="Filtrar o histórico" onSubmit={(e) => e.preventDefault()} className="mb-5 grid gap-4 md:grid-cols-4">
-        <Field label="Sobre">
-          {(p) => <Select id={p.id} value={filters.entityType} onChange={(v) => change({ entityType: v })} options={ENTITY_OPTIONS} />}
-        </Field>
-        <Field label="Quem">
-          {(p) => (
-            <Select id={p.id} value={filters.actor} onChange={(v) => change({ actor: v as HistoryFilters['actor'] })} options={actorOptions(!!user)} />
-          )}
-        </Field>
-        <Field label="Desde" optional>
-          {(p) => <DateInput id={p.id} value={filters.fromDay} onChange={(day) => change({ fromDay: day })} />}
-        </Field>
-        <Field label="Até" optional error={badRange ? 'Esta data é anterior à data "Desde".' : undefined}>
-          {(p) => (
-            <DateInput
-              id={p.id}
-              value={filters.toDay}
-              describedBy={p.describedBy}
-              invalid={p.invalid}
-              onChange={(day) => change({ toDay: day })}
-            />
-          )}
-        </Field>
-      </form>
+      {inPane ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold text-ink-soft">Filtros{filtered ? ' (ativos)' : ''}</summary>
+          {filterForm}
+        </details>
+      ) : filterForm}
 
       {badRange ? null : history.isPending ? (
         <SkeletonRows rows={6} label="A carregar o histórico…" />
@@ -143,7 +153,7 @@ export function HistoryPage() {
         <div aria-busy={history.isPlaceholderData || undefined} className={history.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
         <Card className="p-0">
           {items.length > 0 ? (
-            <div className="px-6 py-5 max-md:px-4">
+            <div className={inPane ? 'px-3 py-2' : 'px-6 py-5 max-md:px-4'}>
               <HistoryList items={items.map((e) => timelineItem(e, who(e.actor)))} />
             </div>
           ) : (

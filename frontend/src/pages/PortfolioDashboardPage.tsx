@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router'
 import { Briefcase } from 'lucide-react'
 import type { PortfolioSummaryDto } from '@alinha/api-client'
 import { ApiError, formatDate, formatNumber, formatPercent, useApiQuery, useHost, useInlineAssistant } from '@alinha/plugin-sdk'
-import { Badge, DataTable, EmptyState, ErrorState, InlineAi, Note, PageHeader, SkeletonRows, StatCard, type ColumnDef } from '@alinha/ui'
+import { Badge, DataTable, EmptyState, ErrorState, InlineAi, Note, PageHeader, SkeletonRows, StatCard, usePaneMode, type ColumnDef } from '@alinha/ui'
 import { attentionReasons, clientStatus, hasWorkflowCounts, knownValue, portfolioRows, type ClientStatus, type PortfolioRow } from '../portfolio/portfolio'
 import { todayIso } from '../compliance/compliance'
 import { WorkQueueCard } from '../portfolio/WorkQueueCard'
@@ -41,6 +41,7 @@ export function PortfolioDashboardPage() {
   const { organizations = [], can } = useHost()
   const ai = useInlineAssistant('portfolio')
   const navigate = useNavigate()
+  const inPane = usePaneMode()
   // The whole summary on purpose, never `?page=`: the figures above the table (clients needing attention, pending
   // validations), the work queue and the AI question add up across ALL clients, and the table rows join the summary
   // with the clients of the session (which only the session knows, including those with no figures yet), so a server
@@ -114,13 +115,20 @@ export function PortfolioDashboardPage() {
           <Note>Os indicadores da carteira ainda não estão disponíveis. Por agora, só a lista de clientes.</Note>
         </div>
       )}
-      <div className="mb-6 flex flex-wrap gap-4">
-        <Stat label="Clientes" value={formatNumber(rows.length)} />
-        <Stat label="Precisam de atenção" value={formatNumber(needAttention)} />
-        <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Avaliações submetidas à espera da sua validação." />
-      </div>
+      {inPane ? (
+        // One line instead of three cards: the work queue and the table below say the rest.
+        <p aria-label="Resumo da carteira" className="mb-3 text-sm font-semibold">
+          {formatNumber(rows.length)} clientes · {formatNumber(needAttention)} precisam de atenção · {formatNumber(pending)} validações pendentes
+        </p>
+      ) : (
+        <div className="mb-6 flex flex-wrap gap-4">
+          <Stat label="Clientes" value={formatNumber(rows.length)} />
+          <Stat label="Precisam de atenção" value={formatNumber(needAttention)} />
+          <Stat label="Validações pendentes" value={formatNumber(pending)} caption="Avaliações submetidas à espera da sua validação." />
+        </div>
+      )}
       {summary.data && (
-        <div className="mb-6 flex flex-col gap-4">
+        <div className={inPane ? 'mb-3 flex flex-col gap-3' : 'mb-6 flex flex-col gap-4'}>
           {can('conversation', 'write') && queue.length > 0 && <InlineAi label="O que rever primeiro, com IA" question={portfolioQuestion(queue)} {...ai} />}
           <WorkQueueCard queue={queue} clients={rows.length} />
         </div>

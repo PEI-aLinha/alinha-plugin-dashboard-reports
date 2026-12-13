@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { PaneModeContext } from '@alinha/ui'
 import { GettingStartedCard } from './GettingStartedCard'
 import type { ClientStep } from './clientHome'
 
@@ -34,5 +35,25 @@ describe('GettingStartedCard', () => {
   it('a step with no action shows no link', () => {
     show([step('a', { action: undefined })])
     expect(screen.queryByRole('link')).toBeNull()
+  })
+})
+
+describe('GettingStartedCard beside the chat', () => {
+  it('hides the finished steps, the state badge and the hint, and keeps the count', () => {
+    render(
+      <PaneModeContext.Provider value={true}>
+        <MemoryRouter>
+          <GettingStartedCard steps={[
+            step('a', { state: 'done', done: true }),
+            step('b', { state: 'in-progress', hint: 'Uma explicação longa.' }),
+          ]} />
+        </MemoryRouter>
+      </PaneModeContext.Provider>,
+    )
+    expect(screen.getByText('1 de 2 feitos')).toBeTruthy()
+    expect(screen.queryByText('Passo a')).toBeNull()
+    expect(screen.queryByText('Em curso')).toBeNull()
+    expect(screen.queryByText('Uma explicação longa.')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Ir b' })).toBeTruthy()
   })
 })

@@ -1,6 +1,6 @@
 import { ShieldCheck } from 'lucide-react'
 import { formatDate, useApiQuery, useInlineAssistant, useHost } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, InlineAi, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
+import { Badge, Card, EmptyState, ErrorState, InlineAi, PageHeader, ProgressBar, SkeletonRows, usePaneMode } from '@alinha/ui'
 import {
   percent, READINESS_PATH, READINESS_QUESTION, STATUS_LABEL, STATUS_TONE, stepText,
   type AuditReadiness, type ReadinessFramework,
@@ -21,6 +21,7 @@ export function AuditReadinessPage() {
   const readiness = useApiQuery<AuditReadiness>(['dashboard-reports', 'audit-readiness'], READINESS_PATH)
   const { can } = useHost()
   const ai = useInlineAssistant()
+  const inPane = usePaneMode()
   const header = (
     <PageHeader
       title="Pronto para auditoria"
@@ -42,6 +43,8 @@ export function AuditReadinessPage() {
       </>
     )
   }
+
+  if (inPane) return <PaneReadiness data={data} />
 
   return (
     <>
@@ -128,5 +131,55 @@ function NextSteps({ steps }: { steps: AuditReadiness['steps'] }) {
         ))}
       </ol>
     </section>
+  )
+}
+
+/**
+ * Beside the chat: one line per framework (name, percent, open gaps), then the next steps as plain rows. The two
+ * "em números" cards repeat the same figures, so they are behind one disclosure.
+ */
+function PaneReadiness({ data }: { data: AuditReadiness }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <ul aria-label="Referenciais" className="flex flex-col divide-y divide-line-soft rounded-[10px] border border-line-soft">
+        {data.frameworks.map((f) => <li key={f.framework}><FrameworkLine framework={f} /></li>)}
+      </ul>
+      {data.steps.length === 0 ? (
+        <p className="text-sm text-ink-soft">Nada em falta: está tudo em ordem para a avaliação.</p>
+      ) : (
+        <ol aria-label="Por onde começar" className="flex flex-col divide-y divide-line-soft rounded-[10px] border border-line-soft">
+          {data.steps.map((step, i) => (
+            <li key={step.kind} className={`flex items-center gap-2.5 px-3 py-2 text-sm ${i === 0 ? 'bg-brand-soft/40 font-semibold' : 'text-ink-soft'}`}>
+              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full border border-line-soft text-xs font-bold">{i + 1}</span>
+              <span>{stepText(step)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold text-ink-soft">Em números</summary>
+        <p className="mt-2">
+          <strong>{data.system.checksPassing}</strong> verificações a passar · <strong>{data.system.checksFailing}</strong> a falhar
+        </p>
+        <p className="mt-1">
+          {data.team.nextDueOn ? `Próximo prazo: ${formatDate(data.team.nextDueOn)}` : 'Sem prazos marcados no plano.'}
+        </p>
+      </details>
+    </div>
+  )
+}
+
+function FrameworkLine({ framework }: { framework: ReadinessFramework }) {
+  const gaps = framework.openGaps === null ? 'lacunas desconhecidas' : framework.openGaps === 1 ? '1 lacuna' : `${framework.openGaps} lacunas`
+  return (
+    <div className="flex flex-col gap-1.5 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="font-bold">{FRAMEWORK_TITLE[framework.framework] ?? framework.framework}</span>
+        <span><strong>{percent(framework.coverage)}</strong> · {gaps}</span>
+      </div>
+      {framework.coverage !== null && (
+        <ProgressBar value={Math.round(framework.coverage * 100)} max={100} label={`Cobertura de ${FRAMEWORK_TITLE[framework.framework] ?? framework.framework}`} />
+      )}
+    </div>
   )
 }

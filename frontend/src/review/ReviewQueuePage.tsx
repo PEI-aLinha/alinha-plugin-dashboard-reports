@@ -3,7 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { ClipboardCheck } from 'lucide-react'
 import type { PortfolioSummaryDto } from '@alinha/api-client'
 import { ApiError, errorMessage, formatDate, useApiQuery, useHost, useInlineAssistant, withTenant } from '@alinha/plugin-sdk'
-import { buttonClass, Card, EmptyState, ErrorState, InlineAi, Note, PageHeader, Pager, SkeletonRows, usePaged } from '@alinha/ui'
+import { buttonClass, Card, EmptyState, ErrorState, InlineAi, Note, PageHeader, Pager, SkeletonRows, usePaged, usePaneMode } from '@alinha/ui'
 import { todayIso } from '../compliance/compliance'
 import {
   buildReviewRows, clientsWithPendingValidation, countAnswers, frameworkName, PRE_REVIEW_QUESTION, waitingAssessment,
@@ -79,6 +79,7 @@ export function ReviewQueuePage() {
 
 function ReviewRowItem({ row }: { row: ReviewRow }) {
   const { api, can } = useHost()
+  const inPane = usePaneMode()
   const detail = useQueries({
     queries: [{
       queryKey: ['dashboard-reports', 'review-queue', row.tenantId, 'detail', row.assessmentId],
@@ -89,7 +90,7 @@ function ReviewRowItem({ row }: { row: ReviewRow }) {
   const ai = useInlineAssistant('organization', row.tenantId)
   const figure = (n: number | undefined) => (n === undefined ? '—' : String(n))
   return (
-    <li className="flex flex-col gap-3 border-b border-line-soft px-5 py-3.5 last:border-b-0">
+    <li className={`flex flex-col gap-3 border-b border-line-soft last:border-b-0 ${inPane ? 'px-3 py-2' : 'px-5 py-3.5'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[0.9375rem] font-bold">{row.client}</p>

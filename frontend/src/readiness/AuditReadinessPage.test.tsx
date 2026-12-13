@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
+import { PaneModeContext } from '@alinha/ui'
 import { AuditReadinessPage } from './AuditReadinessPage'
 import { READINESS_PATH, type AuditReadiness } from './readiness'
 
@@ -15,7 +16,7 @@ const READINESS: AuditReadiness = {
   steps: [{ kind: 'FIX_FAILING_CHECKS', count: 2 }, { kind: 'CLOSE_OVERDUE_ACTIONS', count: 3 }, { kind: 'CLOSE_GAPS', count: 7 }],
 }
 
-function renderPage(readiness: AuditReadiness | Error, can: PluginHost['can'] = () => true) {
+function renderPage(readiness: AuditReadiness | Error, can: PluginHost['can'] = () => true, pane = false) {
   const api = vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
     if (path === READINESS_PATH) {
       if (readiness instanceof Error) throw readiness
@@ -34,7 +35,7 @@ function renderPage(readiness: AuditReadiness | Error, can: PluginHost['can'] = 
   } as PluginHost
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PluginHostContext.Provider value={host}><MemoryRouter><AuditReadinessPage /></MemoryRouter></PluginHostContext.Provider>
+      <PluginHostContext.Provider value={host}><PaneModeContext.Provider value={pane}><MemoryRouter><AuditReadinessPage /></MemoryRouter></PaneModeContext.Provider></PluginHostContext.Provider>
     </QueryClientProvider>,
   )
   return api
@@ -90,5 +91,16 @@ describe('AuditReadinessPage', () => {
 
     await screen.findByText('Ainda em preparação')
     expect(screen.queryByRole('button', { name: 'Resumir com IA' })).toBeNull()
+  })
+
+  it('beside the chat shows one line per framework, the steps, and the figures only behind a disclosure', async () => {
+    renderPage(READINESS, () => true, true)
+
+    expect(await screen.findByText('62%')).toBeTruthy()
+    expect(screen.getByText(/7 lacunas/)).toBeTruthy()
+    expect(screen.getAllByRole('listitem').filter((li) => /Corrigir|Fechar/.test(li.textContent ?? ''))).toHaveLength(3)
+    expect(screen.queryByText('A plataforma verifica sozinha')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Resumir/ })).toBeNull()
+    expect(screen.getByText('Em números').closest('details')).toBeTruthy()
   })
 })

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert, Users } from 'lucide-react'
 import { ApiError, errorMessage, formatDate, useHost } from '@alinha/plugin-sdk'
-import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
+import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton, usePaneMode } from '@alinha/ui'
 import {
   coveragePercent,
   coverageText,
@@ -38,12 +38,15 @@ const linkClass = 'text-sm font-bold text-brand hover:underline'
  */
 export function ComplianceOverview({ audience = 'client' }: { audience?: Audience }) {
   const { summary, roadmap, risks } = useComplianceData(audience)
+  // Beside the chat: coverage, areas, deadlines and risks only. The export, the trend, the automatic checks (the week
+  // list and the results page say it) and the contact are reference and left out.
+  const inPane = usePaneMode()
   return (
     <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
         {/* Only here, so only once an assessment is validated: the same rule the server applies (409 before). */}
-        <ExportReport />
+        {!inPane && <ExportReport />}
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
@@ -52,7 +55,7 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
         <Widget icon={<Users className="size-4" aria-hidden />} title="Pontuação por área" state={summary}>
           {(d) => <AreaScoresBody frameworks={d.frameworks} />}
         </Widget>
-        <ScoreTrendCard />
+        {!inPane && <ScoreTrendCard />}
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
           missing="Os prazos do plano de ação ainda não aparecem aqui.">
           {(r) => <Deadlines actions={r.actions} />}
@@ -61,10 +64,12 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
           missing="Os riscos aparecem depois de a avaliação ser validada.">
           {(r) => <TopRisks risks={r.items} />}
         </Widget>
-        <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Verificações automáticas" state={summary}>
-          {(d) => <Evidence dashboard={d} />}
-        </Widget>
-        {audience === 'client' && (
+        {!inPane && (
+          <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Verificações automáticas" state={summary}>
+            {(d) => <Evidence dashboard={d} />}
+          </Widget>
+        )}
+        {audience === 'client' && !inPane && (
           <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="Contacto para urgências" state={summary}>
             {(d) => <Consultant dashboard={d} />}
           </Widget>
@@ -122,6 +127,7 @@ function Widget<T>({ icon, title, state, missing, children }: {
   missing?: string
   children: (data: T) => ReactNode
 }) {
+  const inPane = usePaneMode()
   let body: ReactNode
   if (state.missing && missing) body = <p className="text-sm text-ink-soft">{missing}</p>
   else if (state.isError) {
@@ -137,7 +143,7 @@ function Widget<T>({ icon, title, state, missing, children }: {
     body = <div role="status" aria-label={`A carregar ${title.toLocaleLowerCase('pt-PT')}`} className="flex flex-col gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /></div>
   } else body = children(state.data)
   return (
-    <Card className="flex flex-col gap-3 px-5 py-4">
+    <Card className={inPane ? 'flex flex-col gap-2 px-3 py-2.5' : 'flex flex-col gap-3 px-5 py-4'}>
       <h3 className="flex items-center gap-2 text-[0.9375rem] font-bold">
         <span className="grid size-7 place-items-center rounded-[8px] bg-brand-soft text-brand">{icon}</span>
         {title}

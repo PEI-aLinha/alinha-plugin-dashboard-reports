@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { PaneModeContext } from '@alinha/ui'
 import { WeekCard } from './WeekCard'
 import type { WeekAction } from './weekActions'
 
@@ -43,5 +44,20 @@ describe('WeekCard', () => {
   it('says nothing is urgent when there is nothing pending, even with automatic work', () => {
     show({ automatic: [{ id: 'x', title: 'T', detail: 'D' }] })
     expect(screen.getByText('Nada urgente esta semana.')).toBeTruthy()
+  })
+
+  describe('beside the chat', () => {
+    const inPane = (props: Partial<Parameters<typeof WeekCard>[0]>) =>
+      render(<PaneModeContext.Provider value={true}><MemoryRouter><WeekCard actions={[]} {...props} /></MemoryRouter></PaneModeContext.Provider>)
+
+    it('leaves out what the platform does alone and the long reason, keeping title, owner, date and the button', () => {
+      inPane({ automatic: [{ id: 'x', title: 'Verificámos o site', detail: 'Última recolha hoje.' }], actions: [action()] })
+      expect(screen.queryByText('Verificámos o site')).toBeNull()
+      expect(screen.queryByText('Porque sim.')).toBeNull()
+      const item = screen.getByText('Fazer 1 tarefa').closest('li')!
+      expect(within(item).getByText('Ana Costa')).toBeTruthy()
+      expect(within(item).getByText('20/12/2026')).toBeTruthy()
+      expect(within(item).getByRole('link', { name: 'Abrir' })).toBeTruthy()
+    })
   })
 })

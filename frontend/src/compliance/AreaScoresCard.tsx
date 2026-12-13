@@ -1,4 +1,4 @@
-import { ProgressBar } from '@alinha/ui'
+import { ProgressBar, usePaneMode } from '@alinha/ui'
 import { AREA_EXPLANATION, frameworkAreas, type FrameworkWithAreas } from './areaScores'
 
 /**
@@ -7,6 +7,7 @@ import { AREA_EXPLANATION, frameworkAreas, type FrameworkWithAreas } from './are
  * an AI's opinion.
  */
 export function AreaScoresBody({ frameworks }: { frameworks: readonly FrameworkWithAreas[] }) {
+  const inPane = usePaneMode()
   const scored = frameworkAreas(frameworks)
   if (scored.length === 0) {
     return <p className="text-sm text-ink-soft">Ainda não há pontuação por área para esta avaliação.</p>
@@ -23,14 +24,14 @@ export function AreaScoresBody({ frameworks }: { frameworks: readonly FrameworkW
                   <span className="text-sm font-semibold">{b.label}</span>
                   <span className="text-sm font-extrabold">{b.text}</span>
                 </div>
-                {b.percent !== null && <ProgressBar value={b.percent} max={100} label={`${b.label}, ${f.label}`} />}
-                <p className="text-[0.8125rem] text-ink-soft">{b.detail}</p>
+                {b.percent !== null && !inPane && <ProgressBar value={b.percent} max={100} label={`${b.label}, ${f.label}`} />}
+                {!inPane && <p className="text-[0.8125rem] text-ink-soft">{b.detail}</p>}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <p className="text-[0.8125rem] text-ink-soft">{AREA_EXPLANATION}</p>
+      {!inPane && <p className="text-[0.8125rem] text-ink-soft">{AREA_EXPLANATION}</p>}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ArrowRight, CalendarDays } from 'lucide-react'
 import type { components } from '@alinha/api-client'
 import { buildCalendar, formatDate, monthLabel, useApiQuery, useHost, useInlineAssistant, type CalendarItem } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, InlineAi, MonthCalendar, PageHeader, Pager, Segmented, SkeletonRows, buttonClass, usePaged, type CalendarEntry } from '@alinha/ui'
+import { Badge, Card, EmptyState, ErrorState, InlineAi, MonthCalendar, PageHeader, Pager, Segmented, SkeletonRows, buttonClass, usePaged, usePaneMode, type CalendarEntry } from '@alinha/ui'
 import { frameworkLabel, SUMMARY_PATH, todayIso, type ClientDashboard } from '../compliance/compliance'
 import { useDeadlineActions } from '../compliance/useComplianceData'
 import { TASKS_PATH } from '../home/useClientHomeData'
@@ -27,7 +27,10 @@ type View = 'calendar' | 'list'
  * calendar is the second view of «As minhas tarefas» (organization).
  */
 export function CalendarPage({ initialView = 'calendar' }: { initialView?: View }) {
-  const [view, setView] = useState<View>(initialView)
+  const inPane = usePaneMode()
+  const [chosenView, setView] = useState<View>(initialView)
+  // Beside the chat a month grid is too narrow: it is always the list, so there is no switch either.
+  const view: View = inPane ? 'list' : chosenView
   const { can } = useHost()
   const ai = useInlineAssistant()
   const summary = useApiQuery<ClientDashboard>(['dashboard-reports', 'calendar', 'summary'], SUMMARY_PATH, { enabled: can('dashboard', 'read') })
@@ -61,7 +64,7 @@ export function CalendarPage({ initialView = 'calendar' }: { initialView?: View 
     <>
       {header}
       {can('conversation', 'write') && <InlineAi className="mb-6" label="O que tratar primeiro, com IA" question={CALENDAR_QUESTION} {...ai} />}
-      <div className="mb-4"><Segmented ariaLabel="Ver como" value={view} onChange={setView} options={[{ value: 'calendar', label: 'Calendário' }, { value: 'list', label: 'Lista' }]} /></div>
+      {!inPane && <div className="mb-4"><Segmented ariaLabel="Ver como" value={view} onChange={setView} options={[{ value: 'calendar', label: 'Calendário' }, { value: 'list', label: 'Lista' }]} /></div>}
       {view === 'calendar' ? <MonthCalendar entries={items.map(entryOf)} today={todayIso()} /> : <Months items={items} />}
     </>
   )
@@ -93,6 +96,7 @@ function daysLate(date: string, today: string): number {
  * grouped by month. Paged over the whole list, so a group can continue on the next page.
  */
 function Months({ items }: { items: CalendarItem[] }) {
+  const inPane = usePaneMode()
   const paged = usePaged(items, ITEMS_PER_PAGE)
   const today = todayIso()
   const overdueTotal = items.filter((i) => i.urgency === 'overdue').length
@@ -102,7 +106,7 @@ function Months({ items }: { items: CalendarItem[] }) {
     groups.set(label, [...(groups.get(label) ?? []), item])
   }
   return (
-    <div className="flex flex-col gap-6">
+    <div className={inPane ? 'flex flex-col gap-3' : 'flex flex-col gap-6'}>
       {[...groups].map(([label, list]) => (
         <section key={label} aria-label={label}>
           <h2 className="section-title mb-2 first-letter:uppercase">
@@ -121,9 +125,10 @@ function Months({ items }: { items: CalendarItem[] }) {
 }
 
 function CalendarRow({ item, today }: { item: CalendarItem; today: string }) {
+  const inPane = usePaneMode()
   const late = item.urgency === 'overdue' ? daysLate(item.date, today) : 0
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+    <li className={`flex flex-wrap items-center justify-between gap-3 ${inPane ? 'px-3 py-2' : 'px-5 py-3.5'}`}>
       <div className="min-w-0 flex-1">
         <p className="text-[0.9375rem] font-semibold">{item.title}</p>
         <p className="text-[0.8125rem] text-ink-soft">{KIND_LABEL[item.kind]} · {item.context}</p>
