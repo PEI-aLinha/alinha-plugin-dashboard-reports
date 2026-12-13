@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
@@ -27,7 +27,11 @@ function renderOverview(
   { status = 'submitted', criticalAssets = ['srv'], risks = [] as unknown[] }: { status?: string; criticalAssets?: string[]; risks?: unknown[] },
   can: PluginHost['can'] = () => true,
 ) {
-  const api = vi.fn(async (path: string) => {
+  const api = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+    if (path === '/assistant/conversations/c1/messages') {
+      return { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA sobre o cliente.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+    }
     if (path === '/organization/scope') return SCOPE
     if (path === '/assessment/assessments?page=0&pageSize=100') return page([assessment(status)])
     if (path === CRITICAL_ASSETS_PATH) return page(criticalAssets.map((id) => ({ id })))
@@ -130,5 +134,24 @@ describe('ConsultantOverviewPage: what to do this week', () => {
     renderOverview({}, (resource, action) => !(resource === 'assessment' && action === 'review') && resource !== 'external-surface')
     const week = await weekCard()
     expect(await within(week).findByText('Nada urgente esta semana.')).toBeTruthy()
+  })
+})
+
+describe('ConsultantOverviewPage AI questions', () => {
+  it('sends the question clicked to the assistant', async () => {
+    const api = renderOverview({})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'O que trato primeiro?' }))
+
+    expect(await screen.findByText('Resposta da IA sobre o cliente.')).toBeTruthy()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/O que devo tratar primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderOverview({}, (resource) => resource !== 'conversation')
+
+    await screen.findByText(LINK_STEP)
+    expect(screen.queryByRole('button', { name: 'O que trato primeiro?' })).toBeNull()
   })
 })
