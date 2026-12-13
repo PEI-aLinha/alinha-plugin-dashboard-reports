@@ -41,6 +41,10 @@ export function PortfolioDashboardPage() {
   const { organizations = [], can } = useHost()
   const ai = useInlineAssistant('portfolio')
   const navigate = useNavigate()
+  // The whole summary on purpose, never `?page=`: the figures above the table (clients needing attention, pending
+  // validations), the work queue and the AI question add up across ALL clients, and the table rows join the summary
+  // with the clients of the session (which only the session knows, including those with no figures yet), so a server
+  // page of summaries would drop clients and skew the counts. Rendering stays fast through the table's own paging.
   const summary = useApiQuery<PortfolioSummaryDto>(['dashboard-reports', 'portfolio'], '/dashboard-reports/portfolio', {
     enabled: organizations.length > 0,
   })
