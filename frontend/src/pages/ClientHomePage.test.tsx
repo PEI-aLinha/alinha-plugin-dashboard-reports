@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
@@ -38,6 +38,7 @@ type Answers = Partial<Record<string, () => unknown>>
 
 /** A new organization by default: scope unanswered, nothing registered, nobody invited or assigned. */
 function renderHome(answers: Answers = {}, can: PluginHost['can'] = () => true) {
+  const assistant = { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA sobre o início.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
   const routes: Answers = {
     '/organization/scope': () => scope(false),
     [ASSESSMENTS_PATH]: () => ({ items: [], page: 0, pageSize: 100, total: 0 }),
@@ -51,7 +52,9 @@ function renderHome(answers: Answers = {}, can: PluginHost['can'] = () => true) 
     [MY_TASKS_PATH]: () => [],
     ...answers,
   }
-  const api = vi.fn(async (path: string) => {
+  const api = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+    if (path === '/assistant/conversations/c1/messages') return assistant
     const answer = routes[path]
     if (!answer) throw new Error(`unexpected ${path}`)
     return answer()
@@ -314,5 +317,24 @@ describe('ClientHomePage: the week card groups', () => {
     renderHome({ '/organization/scope': () => scope(true) })
     await weekCard()
     expect(screen.queryByRole('heading', { name: 'O que o aLinha faz sozinho' })).toBeNull()
+  })
+})
+
+describe('ClientHomePage AI questions', () => {
+  it('sends the question clicked to the assistant', async () => {
+    const api = renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'O que faço primeiro?' }))
+
+    expect(await screen.findByText('Resposta da IA sobre o início.')).toBeTruthy()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/O que devo fazer primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderHome({}, (resource) => resource !== 'conversation')
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Rui' })
+    expect(screen.queryByRole('button', { name: 'O que faço primeiro?' })).toBeNull()
   })
 })

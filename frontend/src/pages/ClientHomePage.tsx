@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { Mail, Phone } from 'lucide-react'
 import { formatDate, useHost } from '@alinha/plugin-sdk'
 import { buttonClass, ErrorState, HighlightCard, Note, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { clientHero, clientSteps, clientSubtitle, type ClientFacts, type ClientHero } from '../home/clientHome'
 import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
@@ -14,6 +15,11 @@ import { WeekCard } from '../week/WeekCard'
 import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { formatPhone, telHref } from '../phone'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir a situação com IA', question: 'Resume-me, em poucas frases e em linguagem simples, como está a cibersegurança da minha organização neste momento.' },
+  { label: 'O que faço primeiro?', question: 'O que devo fazer primeiro na minha organização para melhorar a cibersegurança e porquê?' },
+]
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -126,6 +132,7 @@ export function ClientHomePage() {
   return (
     <>
       {header(data.state ? clientSubtitle(data.state) : fallbackSubtitle)}
+      <PageAi questions={AI_QUESTIONS} />
       {!data.scope.answered && (
         <Note>
           Responda às perguntas de âmbito para saber que leis se aplicam à empresa.{' '}

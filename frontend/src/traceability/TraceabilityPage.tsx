@@ -2,10 +2,16 @@ import { useState } from 'react'
 import { ChevronDown, ListTree } from 'lucide-react'
 import { formatDate, useApiQuery } from '@alinha/plugin-sdk'
 import { Badge, Card, Checkbox, EmptyState, ErrorState, Note, PageHeader, SkeletonRows } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import {
   CONTROL_STATUS_LABEL, DEFAULT_FRAMEWORK, LEVEL_LABEL, labelOf, OUTCOME_LABEL, PROVIDER_LABEL, REASON_LABEL,
   REQUIREMENT_STATUS_LABEL, STRENGTH_LABEL, traceabilityPath, type ControlTrace, type RequirementTrace, type Traceability,
 } from './labels'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir as falhas com IA', question: 'Resume, em poucas frases, os requisitos legais desta organização que têm mais falhas e o que está previsto no roadmap para os fechar.' },
+  { label: 'Por onde começar?', question: 'Que requisitos legais desta organização devo tratar primeiro e porquê?' },
+]
 
 /**
  * The consultant's traceability view of one client (alinha#26, FR38, FR39, US39): each legal requirement, the
@@ -30,6 +36,7 @@ export function TraceabilityPage() {
   return (
     <>
       {header}
+      {view.evaluated && <PageAi questions={AI_QUESTIONS} />}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <p className="text-[0.8125rem] text-ink-soft">{view.catalogueTitle} · versão {view.catalogueVersion}</p>
         <Checkbox label="Só requisitos com falhas" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)}

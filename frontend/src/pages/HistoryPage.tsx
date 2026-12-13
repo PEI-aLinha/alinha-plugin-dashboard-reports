@@ -3,6 +3,7 @@ import { History } from 'lucide-react'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { formatDateTime, SYSTEM_NAME, SYSTEM_SUBJECT, useApiQuery, useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Button, Card, DateInput, EmptyState, ErrorState, Field, HistoryList, PageHeader, Select, SkeletonRows, type HistoryItem } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { historyQuery, invalidRange, isFiltered, NO_FILTERS, type HistoryFilters } from '../history/filters'
 import { actionLabel, actorLabel, contextLabel, detailsText, ENTITY_TYPES, isRiskLinkChange, RISK_LINKS, RISK_LINKS_LABEL } from '../history/labels'
 
@@ -51,6 +52,11 @@ function withoutPage(path: unknown): string | null {
   params.delete('page')
   return params.toString()
 }
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir as alterações com IA', question: 'Resume, em poucas frases, as alterações mais recentes feitas nesta organização e diz se alguma merece atenção.' },
+  { label: 'Quem mudou mais?', question: 'Quem fez mais alterações nesta organização recentemente e sobre que assuntos?' },
+]
 
 /**
  * Change history of one client organization (dashboard-reports#6, US09): who changed what and when, read from the
@@ -102,6 +108,7 @@ export function HistoryPage() {
         title="Histórico de alterações"
         subtitle="Quem mudou o quê e quando nesta organização. Este registo não pode ser alterado nem apagado."
       />
+      <PageAi questions={AI_QUESTIONS} />
 
       <form role="search" aria-label="Filtrar o histórico" onSubmit={(e) => e.preventDefault()} className="mb-5 grid gap-4 md:grid-cols-4">
         <Field label="Sobre">
