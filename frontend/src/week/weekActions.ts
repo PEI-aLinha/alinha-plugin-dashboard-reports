@@ -37,7 +37,7 @@ export function ownerLabel(id: string | null | undefined, people?: People): stri
 }
 
 const earliest = (dates: readonly (string | null | undefined)[]): string | null =>
-  dates.filter((d): d is string => !!d).sort()[0] ?? null
+  dates.filter((d): d is string => !!d).sort((a, b) => a.localeCompare(b))[0] ?? null
 
 /** One owner when they all share it, [SEVERAL] when they differ, null when none has one. */
 function sharedOwner(ids: readonly (string | null | undefined)[], people?: People): string | null {
