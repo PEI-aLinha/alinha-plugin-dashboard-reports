@@ -77,3 +77,17 @@ describe('labels', () => {
     expect(todayIso(new Date('2026-12-04T01:00:00+05:00'))).toBe('2026-12-03')
   })
 })
+
+describe('deadlines of actions already done (roadmap action status)', () => {
+  it('are neither overdue nor upcoming', () => {
+    const action = (id: string, dueOn: string, status: 'todo' | 'in-progress' | 'done') => ({ id, title: id, rank: 1, dueOn, status })
+    const result = deadlines([
+      action('late-done', '2026-11-01', 'done'),
+      action('late', '2026-11-02', 'todo'),
+      action('next-done', '2026-12-20', 'done'),
+      action('next', '2026-12-21', 'in-progress'),
+    ], '2026-12-11')
+    expect(result.overdue.map((a) => a.id)).toEqual(['late'])
+    expect(result.upcoming.map((a) => a.id)).toEqual(['next'])
+  })
+})

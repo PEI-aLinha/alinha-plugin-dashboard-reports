@@ -18,7 +18,10 @@ import pt.alinha.core.access.internal.SecurityConfig
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.AuditEventEntity
 import pt.alinha.core.audit.internal.JpaAuditTrail
+import pt.alinha.core.compliance.AreaScoring
 import pt.alinha.core.compliance.CatalogueRegistry
+import pt.alinha.core.compliance.Evaluation
+import pt.alinha.core.compliance.EvaluationResults
 import pt.alinha.core.identity.DisplayName
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
@@ -67,8 +70,13 @@ import java.util.concurrent.ConcurrentHashMap
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     DashboardReportsPlugin::class, ReadModelProjector::class, ClientDashboardQuery::class, ClientDashboardController::class,
+    AreaScoresSource::class, AreaScoring::class,
     CatalogueRegistry::class, AuditActor::class, JpaAuditTrail::class,
     ComplianceSummaryQuery::class,
+    pt.alinha.dashboardreports.internal.history.ScoreSnapshots::class,
+    pt.alinha.dashboardreports.internal.web.ScoreHistoryController::class,
+    pt.alinha.dashboardreports.internal.report.ReportDetails::class,
+    pt.alinha.dashboardreports.internal.traceability.TraceabilityService::class,
     ComplianceReportQuery::class, ComplianceReportPdf::class, ComplianceReportService::class,
     ReportController::class, ReportProblems::class,
 )
@@ -86,6 +94,8 @@ class DashboardTestApplication {
         }
         builder.build()
     }
+
+    @Bean fun evaluations() = FakeEvaluations()
 
     @Bean fun identity(tenants: TenantContext) = FakeIdentity(tenants)
 
@@ -149,4 +159,16 @@ class FakeIdentity(private val tenants: TenantContext) : ConsultantContacts, Use
             names[s]?.let { DisplayName(it, DisplayNameKind.PERSON) } ?: DisplayName("Utilizador removido", DisplayNameKind.REMOVED)
         }
     }
+}
+
+/** The assessment plugin's stored evaluations, per framework, as [EvaluationResults] reads them. */
+class FakeEvaluations : EvaluationResults {
+    val byFramework = ConcurrentHashMap<String, Evaluation>()
+
+    /** Per assessment, for the readers that must show exactly the validated one. */
+    val byAssessment = ConcurrentHashMap<UUID, Evaluation>()
+
+    override fun latest(framework: String): Evaluation? = byFramework[framework]
+
+    override fun of(framework: String, assessmentId: UUID): Evaluation? = byAssessment[assessmentId]
 }

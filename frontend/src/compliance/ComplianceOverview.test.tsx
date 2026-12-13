@@ -1,3 +1,4 @@
+import { SCORE_HISTORY_PATH } from '../trend/trend'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -65,6 +66,7 @@ function renderHome(
     '/organization/scope': () => SCOPE,
     '/assessment/assessments?page=0&pageSize=100': () => ({ items, page: 0, pageSize: 20, total: items.length }),
     [SUMMARY_PATH]: () => DASHBOARD,
+    [SCORE_HISTORY_PATH]: () => ({ items: [] }),
     [ROADMAPS_PATH]: () => [{ framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 (QNRCS)', validated: true }],
     [NIS2_ROADMAP]: () => ROADMAP,
     [TOP_RISKS_PATH]: () => RISKS,
@@ -109,6 +111,30 @@ function reportDownload(status = 200) {
 }
 
 describe('the compliance dashboard on the client home (#4)', () => {
+  it('shows the score per area, from the engine, with the line that no AI is involved (#area-score)', async () => {
+    const withAreas = {
+      ...DASHBOARD,
+      frameworks: [{
+        ...DASHBOARD.frameworks[0]!,
+        areas: {
+          mappingVersion: 1, engineVersion: 'compliance-engine/1', unmappedControls: 0,
+          areas: [
+            { area: 'people', coverage: 0.5, evaluatedControls: 2, compliantControls: 1 },
+            { area: 'technology', coverage: 1, evaluatedControls: 3, compliantControls: 3 },
+            { area: 'processes', coverage: null, evaluatedControls: 0, compliantControls: 0 },
+          ],
+        },
+      }],
+    }
+    renderHome('validated', { [SUMMARY_PATH]: () => withAreas })
+
+    const areas = await card('Pontuação por área')
+    expect(await within(areas).findByText('Pessoas')).toBeTruthy()
+    expect(within(areas).getByText('100%')).toBeTruthy()
+    expect(within(areas).getByText('Sem medidas avaliadas')).toBeTruthy()
+    expect(within(areas).getByText(/sem inteligência artificial/)).toBeTruthy()
+  })
+
   it('after validation shows coverage, deadlines, top risks, evidence and the consultant', async () => {
     renderHome('validated')
 
@@ -116,8 +142,9 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await within(coverage).findByText('62%')).toBeTruthy()
     expect(within(coverage).getByText('NIS2 (QNRCS)')).toBeTruthy()
     expect(within(coverage).getByText('7')).toBeTruthy()
-    // No link to the results until assessment#47 adds the page.
-    expect(within(coverage).queryByRole('link')).toBeNull()
+    // From the roadmap: the late action, none due within 14 days (the other one is in 2099), and the way to the plan.
+    expect(within(coverage).getByText(/em atraso/).textContent).toBe('1 ação em atraso · 0 ações a vencer')
+    expect(within(coverage).getByRole('link', { name: 'Ver plano' }).getAttribute('href')).toBe('/org/acme/assessment/roadmap')
 
     const deadlines = await card('Próximos prazos')
     expect(within(deadlines).getByText('1 ação: Ativar o segundo fator nos acessos remotos · NIS2 (QNRCS)')).toBeTruthy()
@@ -177,6 +204,23 @@ describe('the compliance dashboard on the client home (#4)', () => {
     expect(await screen.findByText('Resultados e plano de ação validados')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Conformidade' })).toBeNull()
     expect(asked(api, SUMMARY_PATH)).toBe(false)
+  })
+
+  it('says how many controls are in place out of the evaluated ones, only when the total is known', async () => {
+    renderHome('validated', {
+      [SUMMARY_PATH]: () => ({ ...DASHBOARD, frameworks: [{ ...DASHBOARD.frameworks[0], coverage: 0.3, evaluatedControls: 100 }] }),
+    })
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText('30 de 100')).toBeTruthy()
+    expect(within(coverage).getByText(/controlos cumpridos/)).toBeTruthy()
+    expect(within(coverage).getByText(/Medidas por cumprir/)).toBeTruthy()
+  })
+
+  it('shows no "de" count when the total of controls is unknown', async () => {
+    renderHome('validated')
+    const coverage = await card('Cobertura por regulamento')
+    expect(await within(coverage).findByText(/Medidas por cumprir/)).toBeTruthy()
+    expect(within(coverage).queryByText(/controlos cumpridos/)).toBeNull()
   })
 
   it('an unknown figure is "—", never 0', async () => {
@@ -337,7 +381,8 @@ describe('the compliance dashboard on the client home (#4)', () => {
     renderHome({ items: [assessment('validated', 0), assessment('draft', 1, 'soc-cmm')] })
 
     // The draft has every question answered, so the card asks to submit it (alinha#44).
-    expect(await screen.findByText('Rever e submeter')).toBeTruthy()
+    // Both the card and the checklist's step link to it.
+    expect((await screen.findAllByText('Rever e submeter')).length).toBe(2)
     expect(await within(await card('Cobertura por regulamento')).findByText('62%')).toBeTruthy()
   })
 

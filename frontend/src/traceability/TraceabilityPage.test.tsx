@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { TraceabilityPage } from './TraceabilityPage'
 import type { Traceability } from './labels'
@@ -49,20 +50,20 @@ const NOT_EVALUATED: Traceability = {
   })),
 }
 
-function renderPage(api: (path: string) => Promise<unknown>) {
+function renderPage(api: (path: string, init?: RequestInit) => Promise<unknown>, can: PluginHost['can'] = () => true) {
   const spy = vi.fn(api)
   const host: PluginHost = {
     tenantId: 't1',
     organization: { id: 't1', slug: 'acme', name: 'Componentes Águeda, Lda.' },
     user: { id: 'sub-marta', name: 'Marta Ferreira', roles: ['consultant'] },
-    can: () => true,
+    can,
     api: spy as PluginHost['api'],
     reauthenticate: async () => {},
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <PluginHostContext.Provider value={host}><TraceabilityPage /></PluginHostContext.Provider>
+      <PluginHostContext.Provider value={host}><MemoryRouter><TraceabilityPage /></MemoryRouter></PluginHostContext.Provider>
     </QueryClientProvider>,
   )
   return spy
@@ -155,5 +156,44 @@ describe('TraceabilityPage', () => {
     renderPage(async () => { throw new ApiError(500, '/dashboard-reports/traceability/nis2-qnrcs') })
 
     expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+  })
+})
+
+const REPLY = { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA sobre a página.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+
+/** Wraps a fake `api` so the assistant's conversation answers too; the rest goes to [api]. */
+const withAssistant = (api: (path: string, init?: RequestInit) => Promise<unknown>) => vi.fn(async (path: string, init?: RequestInit) => {
+  if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+  if (path === '/assistant/conversations/c1/messages') return REPLY
+  return api(path, init)
+})
+
+const askedText = (api: ReturnType<typeof vi.fn>): string => {
+  const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+  return JSON.parse((init as RequestInit).body as string).text
+}
+
+describe('TraceabilityPage AI questions', () => {
+  it('sends the question clicked to the assistant', async () => {
+    const api = renderPage(withAssistant(async () => EVALUATED))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Por onde começar?' }))
+
+    expect(await screen.findByText('Resposta da IA sobre a página.')).toBeTruthy()
+    expect(askedText(api)).toMatch(/devo tratar primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderPage(withAssistant(async () => EVALUATED), (resource) => resource !== 'conversation')
+
+    await screen.findByRole('list', { name: 'Requisitos' })
+    expect(screen.queryByRole('button', { name: 'Por onde começar?' })).toBeNull()
+  })
+
+  it('does not offer it before the organization has an evaluation', async () => {
+    renderPage(withAssistant(async () => NOT_EVALUATED))
+
+    await screen.findByText(/ainda não tem uma avaliação concluída/)
+    expect(screen.queryByRole('button', { name: 'Por onde começar?' })).toBeNull()
   })
 })

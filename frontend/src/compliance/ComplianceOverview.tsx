@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert } from 'lucide-react'
+import { CalendarClock, Download, Gauge, LifeBuoy, PlugZap, ShieldAlert, Users } from 'lucide-react'
 import { ApiError, errorMessage, formatDate, useHost } from '@alinha/plugin-sdk'
-import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton } from '@alinha/ui'
+import { Badge, buttonClass, Card, Eyebrow, RiskBadge, Skeleton, usePaneMode } from '@alinha/ui'
 import {
   coveragePercent,
   coverageText,
@@ -17,9 +17,12 @@ import {
   type FrameworkAction,
   type Risk,
 } from './compliance'
+import { frameworkCards } from './frameworkCards'
+import { AreaScoresBody } from './AreaScoresCard'
 import { formatPhone, telHref } from '../phone'
 import { useComplianceData, type Audience } from './useComplianceData'
 import { exportReport } from '../report/report'
+import { ScoreTrendCard } from '../trend/ScoreTrendCard'
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -35,17 +38,24 @@ const linkClass = 'text-sm font-bold text-brand hover:underline'
  */
 export function ComplianceOverview({ audience = 'client' }: { audience?: Audience }) {
   const { summary, roadmap, risks } = useComplianceData(audience)
+  // Beside the chat: coverage, areas, deadlines and risks only. The export, the trend, the automatic checks (the week
+  // list and the results page say it) and the contact are reference and left out.
+  const inPane = usePaneMode()
   return (
     <section aria-labelledby="compliance-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="compliance-title" className="text-lg font-bold">Conformidade</h2>
         {/* Only here, so only once an assessment is validated: the same rule the server applies (409 before). */}
-        <ExportReport />
+        {!inPane && <ExportReport />}
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
-          {(d) => <Coverage dashboard={d} />}
+        <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary} openInPane>
+          {(d) => <Coverage dashboard={d} roadmap={roadmap.missing || roadmap.isError ? undefined : roadmap.data} />}
         </Widget>
+        <Widget icon={<Users className="size-4" aria-hidden />} title="Pontuação por área" state={summary} openInPane>
+          {(d) => <AreaScoresBody frameworks={d.frameworks} />}
+        </Widget>
+        {!inPane && <ScoreTrendCard />}
         <Widget icon={<CalendarClock className="size-4" aria-hidden />} title="Próximos prazos" state={roadmap}
           missing="Os prazos do plano de ação ainda não aparecem aqui.">
           {(r) => <Deadlines actions={r.actions} />}
@@ -54,10 +64,12 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
           missing="Os riscos aparecem depois de a avaliação ser validada.">
           {(r) => <TopRisks risks={r.items} />}
         </Widget>
-        <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Verificações automáticas" state={summary}>
-          {(d) => <Evidence dashboard={d} />}
-        </Widget>
-        {audience === 'client' && (
+        {!inPane && (
+          <Widget icon={<PlugZap className="size-4" aria-hidden />} title="Verificações automáticas" state={summary}>
+            {(d) => <Evidence dashboard={d} />}
+          </Widget>
+        )}
+        {audience === 'client' && !inPane && (
           <Widget icon={<LifeBuoy className="size-4" aria-hidden />} title="Contacto para urgências" state={summary}>
             {(d) => <Consultant dashboard={d} />}
           </Widget>
@@ -108,13 +120,16 @@ interface WidgetState<T> {
 }
 
 /** One card: its title, then loading, a short failure with a retry, the [missing] text or the content. */
-function Widget<T>({ icon, title, state, missing, children }: {
+function Widget<T>({ icon, title, state, missing, children, openInPane = false }: {
+  /** Beside the chat the widget is a folded row; this one starts open. */
+  openInPane?: boolean
   icon: ReactNode
   title: string
   state: WidgetState<T>
   missing?: string
   children: (data: T) => ReactNode
 }) {
+  const inPane = usePaneMode()
   let body: ReactNode
   if (state.missing && missing) body = <p className="text-sm text-ink-soft">{missing}</p>
   else if (state.isError) {
@@ -129,6 +144,17 @@ function Widget<T>({ icon, title, state, missing, children }: {
   } else if (state.isPending || state.data === undefined) {
     body = <div role="status" aria-label={`A carregar ${title.toLocaleLowerCase('pt-PT')}`} className="flex flex-col gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /></div>
   } else body = children(state.data)
+  if (inPane) {
+    return (
+      <details open={openInPane} className="group rounded-[12px] border border-line-soft bg-paper px-3 py-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">
+          <span className="grid size-6 place-items-center rounded-[6px] bg-brand-soft text-brand">{icon}</span>
+          {title}
+        </summary>
+        <div className="mt-2">{body}</div>
+      </details>
+    )
+  }
   return (
     <Card className="flex flex-col gap-3 px-5 py-4">
       <h3 className="flex items-center gap-2 text-[0.9375rem] font-bold">
@@ -140,7 +166,20 @@ function Widget<T>({ icon, title, state, missing, children }: {
   )
 }
 
-function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** What the roadmaps of a framework say about its deadlines; nothing when they are not known. */
+function DeadlineCounts({ overdue, dueSoon }: { overdue: number | null; dueSoon: number | null }) {
+  if (overdue === null || dueSoon === null) return null
+  return (
+    <span>
+      <strong className="text-ink">{plural(overdue, 'ação', 'ações')}</strong> em atraso ·{' '}
+      <strong className="text-ink">{plural(dueSoon, 'ação', 'ações')}</strong> a vencer
+    </span>
+  )
+}
+
+function Coverage({ dashboard, roadmap }: { dashboard: ClientDashboard; roadmap?: { actions: FrameworkAction[]; frameworks: string[] } }) {
   if (dashboard.frameworks.length === 0) {
     return <p className="text-sm text-ink-soft">Aparece depois de a primeira avaliação ser validada.</p>
   }
@@ -149,6 +188,7 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
       {dashboard.frameworks.map((f) => {
         const coverage = f.coverage
         const gaps = f.openGaps === null ? UNKNOWN : String(f.openGaps)
+        const card = frameworkCards([f], roadmap?.actions, todayIso(), roadmap?.frameworks)[0]!
         return (
           <li key={f.framework} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -161,9 +201,20 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
                 <div className="h-full rounded-full bg-brand" style={{ width: `${coveragePercent(coverage)}%` }} />
               </div>
             )}
+            {card.total !== null && card.compliant !== null && (
+              <p className="text-sm text-ink-soft">
+                <strong className="text-ink">{card.compliant} de {card.total}</strong> controlos cumpridos
+              </p>
+            )}
             <p className="text-sm text-ink-soft">
               Medidas por cumprir: <strong className="text-ink">{gaps}</strong> · validada a {formatDate(f.validatedAt)}
             </p>
+            {card.overdue !== null && (
+              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                <DeadlineCounts overdue={card.overdue} dueSoon={card.dueSoon} />
+                <Link to={sibling(card.to)} relative="path" className={linkClass}>Ver plano</Link>
+              </p>
+            )}
           </li>
         )
       })}
@@ -175,7 +226,7 @@ function Coverage({ dashboard }: { dashboard: ClientDashboard }) {
 function Deadlines({ actions }: { actions: FrameworkAction[] }) {
   const { overdue, upcoming } = deadlines(actions, todayIso())
   if (overdue.length === 0 && upcoming.length === 0) {
-    return <p className="text-sm text-ink-soft">Nenhuma ação do plano tem prazo marcado.</p>
+    return <p className="text-sm text-ink-soft">Não há prazos do plano de ação por cumprir.</p>
   }
   return (
     <div className="flex flex-col gap-3">

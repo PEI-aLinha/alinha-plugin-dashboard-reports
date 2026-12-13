@@ -12,11 +12,15 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.core.compliance.ControlEvaluation
+import pt.alinha.core.compliance.ControlStatus
+import pt.alinha.core.compliance.Evaluation
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
 import pt.alinha.dashboardreports.internal.readmodel.ConsultantWasAssigned
 import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasCollected
 import pt.alinha.dashboardreports.internal.readmodel.ProjectionEvent
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasWithdrawn
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelDatabase
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
 import pt.alinha.dashboardreports.internal.readmodel.RoadmapWasValidated
@@ -51,12 +55,17 @@ class ClientDashboardIntegrationTest {
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var identity: FakeIdentity
+    @Autowired private lateinit var evaluations: FakeEvaluations
 
     private val client = TenantId(UUID.randomUUID())
     private val other = TenantId(UUID.randomUUID())
 
     @BeforeEach
-    fun resetIdentity() = identity.reset()
+    fun resetIdentity() {
+        identity.reset()
+        evaluations.byFramework.clear()
+        evaluations.byAssessment.clear()
+    }
 
     /** As the listeners do, on another thread: the event's tenant, then a transaction. */
     private fun deliver(tenant: TenantId, vararg events: ProjectionEvent) = Executors.newSingleThreadExecutor().use { thread ->
@@ -65,8 +74,8 @@ class ClientDashboardIntegrationTest {
 
     private fun evaluated(
         assessment: UUID, framework: String = "nis2-qnrcs", at: Instant = T0, tenant: TenantId = client,
-        coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1",
-    ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine)
+        coverage: Double? = 0.6, gaps: Int? = 4, engine: String? = "controls-1", controls: Int? = 10,
+    ) = AssessmentWasEvaluated(tenant, assessment, framework, 1, at, coverage, gaps, engine, controls)
 
     private fun validated(assessment: UUID, at: Instant, tenant: TenantId = client) =
         RoadmapWasValidated(tenant, assessment, "sub-marta", at)
@@ -100,19 +109,45 @@ class ClientDashboardIntegrationTest {
             jsonPath("$.frameworks[0].catalogueVersion") { value(1) }
             jsonPath("$.frameworks[0].coverage") { value(0.6) }
             jsonPath("$.frameworks[0].openGaps") { value(4) }
+            jsonPath("$.frameworks[0].evaluatedControls") { value(10) }
             jsonPath("$.frameworks[0].engineVersion") { value("controls-1") }
             jsonPath("$.frameworks[0].validatedAt") { value("2026-11-20T11:00:00Z") }
         }
     }
 
     @Test
+    fun `a provider that withdrew its evidence is not shown until it collects again`() {
+        deliver(
+            client,
+            evaluated(UUID.randomUUID()),
+            collected("code-repository", NOT_SATISFIED, T0),
+            collected("external-surface", SATISFIED, T0),
+            EvidenceWasWithdrawn(client, "code-repository", T0.plusSeconds(60)),
+        )
+
+        asResponsible().andExpect {
+            jsonPath("$.evidence.length()") { value(1) }
+            jsonPath("$.evidence[0].provider") { value("external-surface") }
+        }
+
+        deliver(client, collected("code-repository", SATISFIED, T0.plusSeconds(120)))
+
+        asResponsible().andExpect {
+            jsonPath("$.evidence.length()") { value(2) }
+            jsonPath("$.evidence[0].satisfied") { value(1) }
+            jsonPath("$.evidence[0].notSatisfied") { value(0) }
+        }
+    }
+
+    @Test
     fun `unknown figures are null, never 0, and nothing validated is an empty list`() {
         val old = UUID.randomUUID()
-        deliver(client, evaluated(old, coverage = null, gaps = null, engine = null), validated(old, T0.plusSeconds(60)))
+        deliver(client, evaluated(old, coverage = null, gaps = null, engine = null, controls = null), validated(old, T0.plusSeconds(60)))
 
         asResponsible().andExpect {
             jsonPath("$.frameworks[0].coverage") { value(null as Any?) }
             jsonPath("$.frameworks[0].openGaps") { value(null as Any?) }
+            jsonPath("$.frameworks[0].evaluatedControls") { value(null as Any?) }
             jsonPath("$.frameworks[0].engineVersion") { value(null as Any?) }
         }
         asResponsible(other).andExpect {
@@ -288,5 +323,65 @@ class ClientDashboardIntegrationTest {
         mvc.get(SUMMARY) {
             header("Authorization", "Bearer analyst.a-${UUID.randomUUID()}.${client.value}")
         }.andExpect { status { isForbidden() } }
+    }
+
+    private fun storedEvaluation(catalogueVersion: Int = 1, engine: String = "controls-1") = Evaluation(
+        engineVersion = engine, currentLevel = null, targetLevel = "basic", coverage = 0.6,
+        controls = listOf(
+            ControlEvaluation("CTRL-A", "basic", ControlStatus.COMPLIANT, "CTRL", null),
+            ControlEvaluation("CTRL-B", "basic", ControlStatus.GAP, "CTRL", null),
+            ControlEvaluation("CTRL-C", "basic", ControlStatus.COMPLIANT, "CTRL", null),
+        ),
+        framework = "nis2-qnrcs", catalogueVersion = catalogueVersion, domains = emptyList(), gaps = emptyList(),
+    )
+
+    /** Validates a NIS2 assessment and returns its id: what the dashboard row shows. */
+    private fun validatedNis2(): UUID {
+        val id = UUID.randomUUID()
+        deliver(client, evaluated(id), validated(id, T0.plusSeconds(60)))
+        return id
+    }
+
+    @Test
+    fun `a framework carries the engine's score per area, an empty area as null and unmapped controls counted`() {
+        evaluations.byAssessment[validatedNis2()] = storedEvaluation()
+
+        asResponsible().andExpect {
+            status { isOk() }
+            jsonPath("$.frameworks[0].areas.mappingVersion") { value(2) }
+            jsonPath("$.frameworks[0].areas.engineVersion") { value("controls-1") }
+            jsonPath("$.frameworks[0].areas.unmappedControls") { value(1) }
+            jsonPath("$.frameworks[0].areas.areas.length()") { value(3) }
+            jsonPath("$.frameworks[0].areas.areas[0].area") { value("people") }
+            jsonPath("$.frameworks[0].areas.areas[0].coverage") { value(1.0) }
+            jsonPath("$.frameworks[0].areas.areas[1].area") { value("technology") }
+            jsonPath("$.frameworks[0].areas.areas[1].coverage") { value(0.0) }
+            jsonPath("$.frameworks[0].areas.areas[1].evaluatedControls") { value(1) }
+            jsonPath("$.frameworks[0].areas.areas[2].area") { value("processes") }
+            jsonPath("$.frameworks[0].areas.areas[2].coverage") { value(null as Any?) }
+            jsonPath("$.frameworks[0].areas.areas[2].evaluatedControls") { value(0) }
+        }
+    }
+
+    @Test
+    fun `no area score when there is no stored evaluation or it is not the one the dashboard shows`() {
+        val id = validatedNis2()
+
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byAssessment[id] = storedEvaluation(catalogueVersion = 2)
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+
+        evaluations.byAssessment[id] = storedEvaluation(engine = "controls-0")
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
+    }
+
+    @Test
+    fun `a newer evaluation not yet validated never gives the client its area score`() {
+        validatedNis2()
+        // The framework's latest stored evaluation is a newer one, still in review: not the validated assessment's.
+        evaluations.byFramework["nis2-qnrcs"] = storedEvaluation()
+
+        asResponsible().andExpect { jsonPath("$.frameworks[0].areas") { value(null as Any?) } }
     }
 }

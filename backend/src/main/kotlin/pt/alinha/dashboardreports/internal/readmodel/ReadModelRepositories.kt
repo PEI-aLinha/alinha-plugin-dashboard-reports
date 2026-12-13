@@ -84,6 +84,16 @@ interface RiskEntryRepository : Repository<RiskEntryEntity, UUID> {
 private const val FROM_LATEST_RUN =
     "e.collectedAt = (select max(n.collectedAt) from EvidenceEntryEntity n where n.provider = e.provider)"
 
+/**
+ * Evidence [e] was collected after its provider last withdrew it (`EvidenceWithdrawn`): the same rule as assessment's
+ * (`collectedAt > withdrawnAt`), so what the dashboards count is what the engine counts. If the latest run is
+ * withdrawn, so are the earlier ones: nothing of that provider stands until it collects again.
+ */
+private const val NOT_WITHDRAWN =
+    "not exists (select 1 from ProviderWithdrawalEntity w where w.provider = e.provider and w.withdrawnAt >= e.collectedAt)"
+
+private const val CURRENT = "$FROM_LATEST_RUN and $NOT_WITHDRAWN"
+
 interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
     fun save(entity: EvidenceEntryEntity): EvidenceEntryEntity
 
@@ -92,13 +102,13 @@ interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
     @Query("select e from EvidenceEntryEntity e where e.provider = :provider and e.evidenceId = :evidenceId")
     fun findLockedByProviderAndEvidenceId(provider: String, evidenceId: UUID): EvidenceEntryEntity?
 
-    @Query("select e from EvidenceEntryEntity e where $FROM_LATEST_RUN")
+    @Query("select e from EvidenceEntryEntity e where $CURRENT")
     fun findCurrent(): List<EvidenceEntryEntity>
 
-    @Query("select count(e) from EvidenceEntryEntity e where e.outcome = :outcome and $FROM_LATEST_RUN")
+    @Query("select count(e) from EvidenceEntryEntity e where e.outcome = :outcome and $CURRENT")
     fun countCurrent(outcome: EvidenceOutcome): Long
 
-    @Query("select max(e.collectedAt) from EvidenceEntryEntity e")
+    @Query("select max(e.collectedAt) from EvidenceEntryEntity e where $NOT_WITHDRAWN")
     fun lastCollectedAt(): Instant?
 
     /** Each provider's latest run, counted in the database, ordered by provider (the client dashboard, #4). */
@@ -108,13 +118,26 @@ interface EvidenceEntryRepository : Repository<EvidenceEntryEntity, UUID> {
              sum(case when e.outcome = pt.alinha.pluginapi.EvidenceOutcome.SATISFIED then 1L else 0L end),
              sum(case when e.outcome = pt.alinha.pluginapi.EvidenceOutcome.NOT_SATISFIED then 1L else 0L end),
              max(e.collectedAt))
-           from EvidenceEntryEntity e where $FROM_LATEST_RUN
+           from EvidenceEntryEntity e where $CURRENT
            group by e.provider order by e.provider""",
     )
     fun latestRunPerProvider(): List<ProviderRun>
 
     @Modifying
     @Query("delete from EvidenceEntryEntity")
+    fun deleteAllOfTenant()
+}
+
+interface ProviderWithdrawalRepository : Repository<ProviderWithdrawalEntity, UUID> {
+    fun save(entity: ProviderWithdrawalEntity): ProviderWithdrawalEntity
+
+    /** The row locked for the projection (see [AssessmentSummaryRepository.findLockedByAssessmentId]). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w from ProviderWithdrawalEntity w where w.provider = :provider")
+    fun findLockedByProvider(provider: String): ProviderWithdrawalEntity?
+
+    @Modifying
+    @Query("delete from ProviderWithdrawalEntity")
     fun deleteAllOfTenant()
 }
 

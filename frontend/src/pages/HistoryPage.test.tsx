@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
 import type { AuditEventDto, AuditEventPageDto } from '@alinha/api-client'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { HistoryPage } from './HistoryPage'
@@ -47,24 +48,25 @@ async function knownNames(init?: RequestInit): Promise<unknown> {
 
 /** [api] answers the history; the names call goes to [names], so `spy` only sees history requests. */
 function renderPage(
-  api: (path: string) => Promise<unknown>,
+  api: (path: string, init?: RequestInit) => Promise<unknown>,
   user: PluginHost['user'] = ME,
   names: (init?: RequestInit) => Promise<unknown> = knownNames,
+  can: PluginHost['can'] = () => true,
 ) {
   const spy = vi.fn(api)
   const host: PluginHost = {
     tenantId: 't1',
     organization: { id: 't1', slug: 'acme', name: 'Componentes Águeda, Lda.' },
     user,
-    can: () => true,
-    api: ((path: string, init?: RequestInit) => (path === '/users/names' ? names(init) : spy(path))) as PluginHost['api'],
+    can,
+    api: ((path: string, init?: RequestInit) => (path === '/users/names' ? names(init) : spy(path, init))) as PluginHost['api'],
     reauthenticate: async () => {},
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <PluginHostContext.Provider value={host}>
-        <HistoryPage />
+        <MemoryRouter><HistoryPage /></MemoryRouter>
       </PluginHostContext.Provider>
     </QueryClientProvider>,
   )
@@ -346,5 +348,37 @@ describe('HistoryPage', () => {
       expect(field.getAttribute('placeholder')).toBe('dd/mm/aaaa')
       expect(field.getAttribute('type')).not.toBe('date')
     }
+  })
+})
+
+const REPLY = { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA sobre a página.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+
+/** Wraps a fake `api` so the assistant's conversation answers too; the rest goes to [api]. */
+const withAssistant = (api: (path: string, init?: RequestInit) => Promise<unknown>) => vi.fn(async (path: string, init?: RequestInit) => {
+  if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+  if (path === '/assistant/conversations/c1/messages') return REPLY
+  return api(path, init)
+})
+
+const askedText = (api: ReturnType<typeof vi.fn>): string => {
+  const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+  return JSON.parse((init as RequestInit).body as string).text
+}
+
+describe('HistoryPage AI questions', () => {
+  it('sends the question clicked to the assistant', async () => {
+    const api = renderPage(withAssistant(async () => pageOf([event({})])))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Quem mudou mais?' }))
+
+    expect(await screen.findByText('Resposta da IA sobre a página.')).toBeTruthy()
+    expect(askedText(api)).toMatch(/Quem fez mais alterações/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderPage(withAssistant(async () => pageOf([event({})])), ME, knownNames, (resource) => resource !== 'conversation')
+
+    await screen.findByRole('search', { name: 'Filtrar o histórico' })
+    expect(screen.queryByRole('button', { name: 'Quem mudou mais?' })).toBeNull()
   })
 })

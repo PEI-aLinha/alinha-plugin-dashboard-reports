@@ -1,14 +1,25 @@
 import { Link } from 'react-router'
 import { Mail, Phone } from 'lucide-react'
 import { formatDate, useHost } from '@alinha/plugin-sdk'
-import { buttonClass, ErrorState, HighlightCard, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
+import { buttonClass, ErrorState, HighlightCard, Note, PageHeader, ProgressBar, SkeletonRows, usePaneMode } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { clientHero, clientSteps, clientSubtitle, type ClientFacts, type ClientHero } from '../home/clientHome'
 import { NIS2_LABEL, type ScopeSummary } from '../home/homeState'
 import { useClientHomeData, type Consultant } from '../home/useClientHomeData'
+import { GettingStartedCard } from '../home/GettingStartedCard'
+import { SurfaceResults } from '../home/SurfaceResults'
+import { isMonitored, useSurface } from '../home/useSurface'
+import { useClientWeek } from '../week/useWeekSources'
+import { WeekCard } from '../week/WeekCard'
 import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { formatPhone, telHref } from '../phone'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir a situação com IA', question: 'Resume-me, em poucas frases e em linguagem simples, como está a cibersegurança da minha organização neste momento.' },
+  { label: 'O que faço primeiro?', question: 'O que devo fazer primeiro na minha organização para melhorar a cibersegurança e porquê?' },
+]
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -19,13 +30,30 @@ const contextLink = 'font-bold text-ink underline decoration-line-soft underline
 const quietHeroLink = 'text-[0.9375rem] font-bold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white'
 const contactLink = 'flex items-center gap-1.5 font-semibold text-brand hover:underline'
 
-function Hero({ hero }: { hero: ClientHero }) {
+function Hero({ hero, inPane }: { hero: ClientHero; inPane: boolean }) {
   // As in the prototype: a button only when the assessment is the next thing to do, otherwise a quiet link.
   const action = (
     <Link to={sibling(hero.action.to)} relative="path" className={hero.primary ? buttonClass({ variant: 'inverse' }) : quietHeroLink}>
       {hero.action.label}
     </Link>
   )
+  if (inPane) {
+    // Beside the chat: a strip with the state, the progress and the one button; the detail line is left out.
+    return (
+      <section aria-label={hero.title} className="flex flex-col gap-2 rounded-[14px] bg-brand-deep px-4 py-3 text-white">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-extrabold">{hero.title}</h2>
+            <p className="text-xs font-semibold text-signal-soft">{hero.eyebrow}</p>
+          </div>
+          {action}
+        </div>
+        {hero.progress && (
+          <ProgressBar value={hero.progress.answered} max={hero.progress.total || 1} label="Progresso da avaliação" track="dark" />
+        )}
+      </section>
+    )
+  }
   return (
     <HighlightCard eyebrow={hero.eyebrow} title={hero.title} action={action}>
       {hero.progress && (
@@ -93,7 +121,10 @@ function Consultants({ consultants }: { consultants: Consultant[] }) {
 export function ClientHomePage() {
   const { user, organization, can } = useHost()
   const data = useHomeData()
-  const extras = useClientHomeData(data.validated)
+  const extras = useClientHomeData()
+  const { monitoring } = useSurface()
+  const inPane = usePaneMode()
+  const week = useClientWeek(data)
   const header = (subtitle: string) => <PageHeader title={user ? `Olá, ${firstName(user.name)}` : 'Início'} subtitle={subtitle} />
   const fallbackSubtitle = organization ? endSentence(`O ponto de situação de ${organization.name}`) : clientSubtitle(null)
 
@@ -108,34 +139,38 @@ export function ClientHomePage() {
     assets: extras.assets,
     analysts: extras.analysts,
     pending: extras.pending,
-    risks: extras.risks,
+    surfaceActive: monitoring.data ? isMonitored(monitoring.data) : null,
+    mayActivate: can('external-surface', 'activate'),
+    surfacePaused: monitoring.data?.lastError === 'domain_changed',
   }
   const hero = clientHero(facts)
   const showDashboard = data.validated && can('dashboard', 'read')
-  const steps = clientSteps(facts).map(({ action, ...step }) => ({
-    ...step,
-    action: action && (
-      <Link to={sibling(action.to)} relative="path" className={buttonClass({ variant: 'secondary', size: 'sm' })}>{action.label}</Link>
-    ),
-  }))
+  const steps = clientSteps(facts)
 
   return (
     <>
       {header(data.state ? clientSubtitle(data.state) : fallbackSubtitle)}
+      <PageAi questions={AI_QUESTIONS} />
       {!data.scope.answered && (
         <Note>
           Responda às perguntas de âmbito para saber que leis se aplicam à empresa.{' '}
           <Link to={sibling('organization/scope')} relative="path" className="underline underline-offset-2">Responder agora</Link>
         </Note>
       )}
-      {hero && <Hero hero={hero} />}
-      <NextSteps steps={steps} />
-      {showDashboard && <ComplianceOverview />}
-      <section aria-label="Contexto"
-        className="grid gap-x-10 gap-y-4 border-t border-line-soft pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <Nis2 scope={data.scope} />
-        {!showDashboard && extras.consultants && <Consultants consultants={extras.consultants} />}
-      </section>
+      {hero && <Hero hero={hero} inPane={inPane} />}
+      <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to), assignTo: sibling(a.assignTo) }))} automatic={week.automatic} isPending={week.isPending}
+        failed={week.failed} onRetry={week.retry} />
+      {/* Once every step is done the list has nothing left to say. */}
+      {steps.some((s) => !s.done) && <GettingStartedCard steps={steps} />}
+      {showDashboard ? <ComplianceOverview /> : <SurfaceResults />}
+      {/* Context (scope and contact) is reference, not work: left out beside the chat. */}
+      {!inPane && (
+        <section aria-label="Contexto"
+          className="grid gap-x-10 gap-y-4 border-t border-line-soft pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <Nis2 scope={data.scope} />
+          {!showDashboard && extras.consultants && <Consultants consultants={extras.consultants} />}
+        </section>
+      )}
     </>
   )
 }

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ConsultantOverviewPage } from './DashboardReportsPage'
 import { CRITICAL_ASSETS_PATH, RISKS_PATH } from '../home/ConsultantNextSteps'
+import { MONITORING_PATH, SURFACE_EVIDENCE_PATH } from '../home/useSurface'
+import { CODE_EVIDENCE_PATH } from '../week/useWeekSources'
 
 afterEach(cleanup)
 
@@ -25,11 +27,19 @@ function renderOverview(
   { status = 'submitted', criticalAssets = ['srv'], risks = [] as unknown[] }: { status?: string; criticalAssets?: string[]; risks?: unknown[] },
   can: PluginHost['can'] = () => true,
 ) {
-  const api = vi.fn(async (path: string) => {
+  const api = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+    if (path === '/assistant/conversations/c1/messages') {
+      return { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA sobre o cliente.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+    }
     if (path === '/organization/scope') return SCOPE
     if (path === '/assessment/assessments?page=0&pageSize=100') return page([assessment(status)])
     if (path === CRITICAL_ASSETS_PATH) return page(criticalAssets.map((id) => ({ id })))
     if (path === RISKS_PATH) return page(risks)
+    if (path === SURFACE_EVIDENCE_PATH) return [{ check: 'spf', outcome: 'FAIL', informational: false }]
+    if (path === CODE_EVIDENCE_PATH) return []
+    if (path === MONITORING_PATH) return { domain: 'acme.pt', active: true, hosts: [], status: 'ACTIVE' }
+    if (path === '/assessment/roadmaps') return []
     // The compliance dashboard of a validated client: not what these tests are about.
     throw new Error(`unexpected ${path}`)
   })
@@ -94,13 +104,54 @@ describe('ConsultantOverviewPage: steps for the client (dashboard-reports#21)', 
     expect(api.mock.calls.map(([path]) => path)).not.toContain(RISKS_PATH)
   })
 
-  it('before the client submits there are no steps, and neither assets nor risks are asked for', async () => {
+  it('before the client submits there are no steps, and the assets are not asked for', async () => {
     const api = renderOverview({ status: 'draft' })
 
     expect(await screen.findByText('10 de 10 perguntas respondidas')).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Passos para este cliente' })).toBeNull()
     const paths = api.mock.calls.map(([path]) => path)
-    expect(paths).not.toContain(RISKS_PATH)
     expect(paths).not.toContain(CRITICAL_ASSETS_PATH)
+  })
+})
+
+const weekCard = async () => (await screen.findByRole('heading', { name: 'O que fazer esta semana' })).closest('section')!
+
+describe('ConsultantOverviewPage: what to do this week', () => {
+  it('validation first, then undecided high risks and failed checks, each linking to where it is done', async () => {
+    renderOverview({ risks: [{ id: 'r1', level: 'high', status: 'open', actionIds: [], assetId: null }] })
+    const week = await weekCard()
+    expect(await within(week).findByText('Validar a avaliação submetida')).toBeTruthy()
+    expect(within(week).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Validar', '/portfolio/acme/assessment/review'],
+      ['Atribuir', '/portfolio/acme/risks'],
+      ['Decidir', '/portfolio/acme/risks'],
+      ['Atribuir', '/portfolio/acme/team'],
+      ['Ver falhas', '/portfolio/acme/integrations/external-surface'],
+    ])
+  })
+
+  it('offers no action the consultant may not take', async () => {
+    renderOverview({}, (resource, action) => !(resource === 'assessment' && action === 'review') && resource !== 'external-surface')
+    const week = await weekCard()
+    expect(await within(week).findByText('Nada urgente esta semana.')).toBeTruthy()
+  })
+})
+
+describe('ConsultantOverviewPage AI questions', () => {
+  it('sends the question clicked to the assistant', async () => {
+    const api = renderOverview({})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'O que trato primeiro?' }))
+
+    expect(await screen.findByText('Resposta da IA sobre o cliente.')).toBeTruthy()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/O que devo tratar primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderOverview({}, (resource) => resource !== 'conversation')
+
+    await screen.findByText(LINK_STEP)
+    expect(screen.queryByRole('button', { name: 'O que trato primeiro?' })).toBeNull()
   })
 })

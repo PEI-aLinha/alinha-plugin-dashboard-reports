@@ -31,6 +31,7 @@ class ReadModelProjector(
     private val risks: RiskEntryRepository,
     private val evidence: EvidenceEntryRepository,
     private val consultants: ConsultantAssignmentRepository,
+    private val withdrawals: ProviderWithdrawalRepository,
 ) {
     @Transactional(propagation = Propagation.MANDATORY)
     fun apply(event: ProjectionEvent) {
@@ -45,6 +46,8 @@ class ReadModelProjector(
             is EvidenceWasCollected -> evidence.findLockedByProviderAndEvidenceId(event.provider, event.evidenceId)
                 ?.collected(event)
                 ?: evidence.save(EvidenceEntryEntity(UUID.randomUUID(), event.provider, event.evidenceId, event))
+            is EvidenceWasWithdrawn -> withdrawals.findLockedByProvider(event.provider)?.withdrawn(event)
+                ?: withdrawals.save(ProviderWithdrawalEntity(UUID.randomUUID(), event.provider, event))
             is ConsultantWasAssigned -> consultants.findLocked()?.assigned(event)
                 ?: consultants.save(ConsultantAssignmentEntity(UUID.randomUUID(), event))
         }

@@ -1,21 +1,22 @@
 import type { components } from '@alinha/api-client'
 import { TIME_ZONE } from '@alinha/plugin-sdk'
 
-export type ClientDashboard = components['schemas']['ClientDashboard']
-export type DashboardFramework = components['schemas']['ClientDashboardFramework']
+/** `evaluatedControls` is optional in the contract (null or absent when unknown); declared here until the client is regenerated. */
+export type DashboardFramework = components['schemas']['ClientDashboardFramework'] & { evaluatedControls?: number | null }
+export type ClientDashboard = Omit<components['schemas']['ClientDashboard'], 'frameworks'> & { frameworks: DashboardFramework[] }
 export type DashboardEvidence = components['schemas']['ClientDashboardEvidence']
 type Schemas = components['schemas']
 /** What this page reads of a risk of Risk & Assets' register (`GET /api/risk-assets/risks`). */
 export type Risk = Pick<Schemas['Risk'], 'id' | 'threat' | 'plainLanguage' | 'level'>
 /** What this page reads of a roadmap action (`GET /api/assessment/roadmap`). */
-export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'dueOn' | 'rank'>
+export type RoadmapAction = Pick<Schemas['RoadmapAction'], 'id' | 'title' | 'dueOn' | 'rank' | 'status' | 'assigneeId'>
 export interface Roadmap {
   actions: RoadmapAction[]
 }
 /** One framework's current roadmap (`GET /api/assessment/roadmaps`), with the catalogue's own title (RNF18). */
 export type RoadmapSummary = Pick<Schemas['RoadmapSummary'], 'framework' | 'frameworkTitle' | 'validated'>
 /** A roadmap action and its roadmap's framework title: the card shows the deadlines of every framework together. */
-export type FrameworkAction = RoadmapAction & { frameworkTitle: string }
+export type FrameworkAction = RoadmapAction & { frameworkTitle: string; framework?: string }
 
 export const SUMMARY_PATH = '/dashboard-reports/summary'
 /** One roadmap per framework (assessment#6): the list, then each framework's own roadmap. */
@@ -32,6 +33,7 @@ export const UNKNOWN = '—'
 const FRAMEWORKS: Record<string, string> = {
   'nis2-qnrcs': 'NIS2 (QNRCS)',
   'soc-cmm': 'Maturidade do SOC (SOC-CMM)',
+  'essential-practices': 'Boas práticas essenciais',
 }
 /** Never the framework's id on screen: an unknown one is "Outro referencial". */
 export const frameworkLabel = (id: string) => FRAMEWORKS[id] ?? 'Outro referencial'
@@ -66,11 +68,12 @@ export interface Deadlines<A extends RoadmapAction = RoadmapAction> {
 
 /**
  * The roadmap's deadlines as of [today]: the overdue ones apart, so three missed deadlines never hide the one due
- * tomorrow, and the next [count] upcoming ones. Actions without a deadline are left out.
+ * tomorrow, and the next [count] upcoming ones. Actions without a deadline, or already done, are left out. `dueOn` is
+ * the date in force: the organization's own when it chose one.
  */
 export function deadlines<A extends RoadmapAction>(actions: readonly A[], today: string, count = NEXT_DEADLINES): Deadlines<A> {
   const dated = actions
-    .filter((a): a is A & { dueOn: string } => a.dueOn !== null)
+    .filter((a): a is A & { dueOn: string } => a.dueOn !== null && a.status !== 'done')
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.rank - b.rank)
   return {
     overdue: dated.filter((a) => a.dueOn < today),

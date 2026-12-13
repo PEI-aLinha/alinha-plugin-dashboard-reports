@@ -30,6 +30,7 @@ class EngineControlResultsTest {
         // Arrange
         val source = object : EvaluationResults {
             override fun latest(framework: String) = evaluation.takeIf { framework == "nis2-qnrcs" }
+            override fun of(framework: String, assessmentId: java.util.UUID): Evaluation? = null
         }
 
         // Act
@@ -66,6 +67,7 @@ class EngineControlResultsTest {
     fun `nothing for a framework without an evaluation`() {
         val none = object : EvaluationResults {
             override fun latest(framework: String): Evaluation? = null
+            override fun of(framework: String, assessmentId: java.util.UUID): Evaluation? = null
         }
 
         assertThat(results(none).latest("soc-cmm")).isNull()

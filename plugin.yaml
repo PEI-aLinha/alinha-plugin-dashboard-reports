@@ -12,6 +12,11 @@ consumes:         # events it consumes (read models, #2)
   - RiskRegistered
   - EvidenceCollected
   - ConsultantAssigned
+  - ComplianceStateChanged   # a point of the score history (dashboard-reports#12)
+  - EvidenceWithdrawn   # a provider's earlier evidence stops counting until it collects again
+# uses (synchronous, api package only): assessment, whose AssessmentApi gives the portfolio each client's late roadmap
+# actions, next date and owner. Optional at run time (ADR 0012): without it those figures are marked unavailable. Not a
+# modelled key yet (alinha docs/adr/0012-plugin-to-plugin-api-dependencies.md); build.gradle.kts holds the dependency.
 # RBAC resources. Which role gets each one lives only in DashboardReportsPlugin.kt (rolePermissions).
 permissions:
   - portfolio:read   # the consultant's portfolio dashboard (#3), across every assigned client

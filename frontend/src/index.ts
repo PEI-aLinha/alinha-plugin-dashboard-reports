@@ -1,9 +1,12 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { Gauge, History, Home, LayoutDashboard, ListTree } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, Gauge, History, Home, LayoutDashboard, ListTree, ShieldCheck } from 'lucide-react'
 import { ClientHomePage } from './pages/ClientHomePage'
 import { ConsultantOverviewPage } from './pages/DashboardReportsPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { ReviewQueuePage } from './review/ReviewQueuePage'
 import { PortfolioDashboardPage } from './pages/PortfolioDashboardPage'
+import { ConsultantCalendarPage } from './calendar/CalendarPage'
+import { AuditReadinessPage } from './readiness/AuditReadinessPage'
 import { TraceabilityPage } from './traceability/TraceabilityPage'
 
 /**
@@ -26,10 +29,13 @@ export default definePlugin({
   routes: {
     client: [
       { path: 'dashboard', handle: { title: 'Início', resource: 'dashboard', action: 'read' }, Component: ClientHomePage },
+      { path: 'audit-readiness', handle: { title: 'Pronto para auditoria', resource: 'dashboard', action: 'read' }, Component: AuditReadinessPage },
     ],
     // Portfolio dashboard (#3): every client of the consultant.
     portfolio: [
       { path: 'overview', handle: { title: 'Painel da carteira', resource: 'portfolio' }, Component: PortfolioDashboardPage },
+      // Submitted assessments waiting for the consultant, across their clients; only a consultant holds assessment:review.
+      { path: 'review', handle: { title: 'Fila de revisão', resource: 'assessment', action: 'review' }, Component: ReviewQueuePage },
     ],
     consultant: [
       { path: 'dashboard', handle: { title: 'Visão geral', resource: 'portfolio' }, Component: ConsultantOverviewPage },
@@ -37,13 +43,19 @@ export default definePlugin({
       { path: 'history', handle: { title: 'Histórico', resource: 'audit' }, Component: HistoryPage },
       // Requirement -> controls -> gaps -> actions -> evidence (alinha#26): consultant only.
       { path: 'traceability', handle: { title: 'Rastreabilidade', resource: 'traceability' }, Component: TraceabilityPage },
+      { path: 'audit-readiness', handle: { title: 'Pronto para auditoria', resource: 'dashboard', action: 'read' }, Component: AuditReadinessPage },
+      { path: 'calendar', handle: { title: 'Calendário', resource: 'dashboard', action: 'read' }, Component: ConsultantCalendarPage },
     ],
   },
   nav: [
     { label: 'Início', path: 'dashboard', area: 'client', icon: Home, resource: 'dashboard', action: 'read', order: 10, mobileOrder: 10 },
+    { label: 'Pronto para auditoria', path: 'audit-readiness', area: 'client', icon: ShieldCheck, resource: 'dashboard', action: 'read', order: 12 },
+    { label: 'Pronto para auditoria', path: 'audit-readiness', area: 'consultant', icon: ShieldCheck, resource: 'dashboard', action: 'read', order: 12 },
+    { label: 'Calendário', path: 'calendar', area: 'consultant', icon: CalendarDays, resource: 'dashboard', action: 'read', order: 13 },
     { label: 'Visão geral', path: 'dashboard', area: 'consultant', icon: LayoutDashboard, resource: 'portfolio', order: 10 },
     { label: 'Rastreabilidade', path: 'traceability', area: 'consultant', icon: ListTree, resource: 'traceability', order: 40 },
     { label: 'Histórico', path: 'history', area: 'consultant', icon: History, resource: 'audit', order: 900 },
     { label: 'Painel da carteira', path: 'overview', area: 'portfolio', icon: Gauge, resource: 'portfolio', order: 10 },
+    { label: 'Fila de revisão', path: 'review', area: 'portfolio', icon: ClipboardCheck, resource: 'assessment', action: 'review', order: 20 },
   ],
 })

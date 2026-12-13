@@ -16,6 +16,7 @@ import pt.alinha.pluginapi.DomainEvent
 import pt.alinha.pluginapi.EvidenceCollected
 import pt.alinha.pluginapi.EvidenceOutcome
 import pt.alinha.pluginapi.EvidenceStrength
+import pt.alinha.pluginapi.EvidenceWithdrawn
 import pt.alinha.pluginapi.TenantId
 import pt.alinha.riskassets.events.RiskRegistered
 import java.time.Duration
@@ -87,6 +88,18 @@ class ReadModelListenersIntegrationTest {
     }
 
     @Test
+    fun `a published EvidenceWithdrawn hides the provider's earlier evidence, and later evidence counts again`() {
+        publish(evidence(EvidenceOutcome.NOT_SATISFIED, AT))
+        eventually { assertThat(summary().evidence.notSatisfied).isEqualTo(1) }
+
+        publish(EvidenceWithdrawn(tenant, correlation, AT.plusSeconds(60), "code-repository"))
+        eventually { assertThat(summary().evidence.notSatisfied).isZero() }
+
+        publish(evidence(EvidenceOutcome.SATISFIED, AT.plusSeconds(120)))
+        eventually { assertThat(summary().evidence).satisfies({ assertThat(it.satisfied).isEqualTo(1) }) }
+    }
+
+    @Test
     fun `a published RoadmapValidated marks the framework validated`() {
         val assessment = UUID.randomUUID()
 
@@ -138,6 +151,26 @@ class ReadModelListenersIntegrationTest {
             })
             assertThat(figuresOf(assessment)).containsExactly(Triple(0.6, 3, "controls-2026.12-v2"))
         }
+    }
+
+    @Test
+    fun `an evaluation copies the number of evaluated controls, and an event without it leaves it unknown`() {
+        val withCount = UUID.randomUUID()
+        val without = UUID.randomUUID()
+
+        publish(
+            AssessmentEvaluated(tenant, correlation, withCount, "nis2-qnrcs", 1, AT, 0.5, 2, "controls-test", 4),
+            AssessmentEvaluated(tenant, correlation, without, "soc-cmm", 1, AT.plusSeconds(1)),
+        )
+
+        eventually {
+            assertThat(evaluatedControlsOf(withCount)).containsExactly(4)
+            assertThat(evaluatedControlsOf(without)).containsExactly(null)
+        }
+    }
+
+    private fun evaluatedControlsOf(assessment: UUID) = tenants.runAs(tenant) {
+        tx.execute { listOfNotNull(assessments.findOneByAssessmentId(assessment)).map { it.evaluatedControls } }
     }
 
     @Test

@@ -1,6 +1,11 @@
 package pt.alinha.dashboardreports.internal.portfolio
 
+import com.jayway.jsonpath.JsonPath
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import pt.alinha.assessment.api.RoadmapDeadlines
+import java.time.LocalDate
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -11,10 +16,14 @@ import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.dashboardreports.internal.readmodel.AssessmentWasEvaluated
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasCollected
+import pt.alinha.dashboardreports.internal.readmodel.EvidenceWasWithdrawn
 import pt.alinha.dashboardreports.internal.readmodel.ProjectionEvent
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelDatabase
 import pt.alinha.dashboardreports.internal.readmodel.ReadModelProjector
 import pt.alinha.dashboardreports.internal.readmodel.RoadmapWasValidated
+import pt.alinha.pluginapi.EvidenceOutcome
+import pt.alinha.pluginapi.EvidenceStrength
 import pt.alinha.pluginapi.TenantId
 import java.time.Instant
 import java.util.UUID
@@ -41,6 +50,14 @@ class PortfolioIntegrationTest {
     @Autowired private lateinit var projector: ReadModelProjector
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
+    @Autowired private lateinit var assessment: FakeAssessmentApi
+    @Autowired private lateinit var directory: FakeUserDirectory
+
+    @BeforeEach
+    fun resetFakes() {
+        assessment.byTenant.clear(); assessment.down = false
+        directory.names.clear(); directory.down = false
+    }
 
     private val client = TenantId(UUID.randomUUID())
     private val otherClient = TenantId(UUID.randomUUID())
@@ -146,17 +163,123 @@ class PortfolioIntegrationTest {
 
         asConsultant(client.value).andExpect {
             jsonPath("$.items[0].coverage") { value(null as Any?) }
-            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps", "overdueActions")) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("coverage", "openGaps")) }
         }
     }
 
     @Test
-    fun `overdue actions are unavailable until roadmap due dates reach the read models`() {
+    fun `overdue actions, the next date and its owner come from assessment's api, read as each client`() {
         deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+        deliver(otherClient, evaluated(otherClient, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.4, gaps = 3))
+        assessment.byTenant[client.value] = RoadmapDeadlines(3, LocalDate.of(2026, 11, 2), "sub-rita")
+        assessment.byTenant[otherClient.value] = RoadmapDeadlines(0, LocalDate.of(2027, 1, 9), null)
+        directory.names["sub-rita"] = "Rita Costa"
+
+        val body = asConsultant(client.value, otherClient.value).andExpect { status { isOk() } }
+            .andReturn().response.contentAsString
+        val items = JsonPath.read<List<Map<String, Any?>>>(body, "$.items").associateBy { it["tenantId"] }
+        assertThat(items).hasSize(2)
+        val mine = items.getValue(client.value.toString())
+        assertThat(mine["overdueActions"]).isEqualTo(3)
+        assertThat(mine["nextDueOn"]).isEqualTo("2026-11-02")
+        assertThat(mine["ownerName"]).isEqualTo("Rita Costa")
+        assertThat(mine["unavailable"] as List<*>).isEmpty()
+        val other = items.getValue(otherClient.value.toString())
+        assertThat(other["overdueActions"]).isEqualTo(0)
+        assertThat(other["nextDueOn"]).isEqualTo("2027-01-09")
+        assertThat(other["ownerName"]).isNull()
+    }
+
+    @Test
+    fun `an owner whose name cannot be read is left out, with the count and date kept`() {
+        deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+        assessment.byTenant[client.value] = RoadmapDeadlines(1, LocalDate.of(2026, 11, 2), "sub-gone")
+
+        // An account the directory no longer knows is not named.
+        asConsultant(client.value).andExpect {
+            jsonPath("$.items[0].overdueActions") { value(1) }
+            jsonPath("$.items[0].nextDueOn") { value("2026-11-02") }
+            jsonPath("$.items[0].ownerName") { value(null as Any?) }
+        }
+
+        // The identity provider is down: the portfolio still answers.
+        directory.names["sub-gone"] = "Rui Gomes"
+        directory.down = true
+        asConsultant(client.value).andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].overdueActions") { value(1) }
+            jsonPath("$.items[0].ownerName") { value(null as Any?) }
+        }
+    }
+
+    @Test
+    fun `overdue actions are unavailable when assessment cannot answer, never a real 0`() {
+        deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+        assessment.down = true
 
         asConsultant(client.value).andExpect {
+            status { isOk() }
             jsonPath("$.items[0].overdueActions") { value(0) }
+            jsonPath("$.items[0].nextDueOn") { value(null as Any?) }
             jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("overdueActions")) }
+        }
+    }
+
+    @Test
+    fun `an organization header or another client's deadlines never reach this client`() {
+        deliver(client, evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2))
+        assessment.byTenant[notMine.value] = RoadmapDeadlines(9, LocalDate.of(2020, 1, 1), "sub-x")
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].overdueActions") { value(0) } }
+    }
+
+    private fun check(tenant: TenantId, outcome: EvidenceOutcome, at: Instant = T0) = EvidenceWasCollected(
+        tenant, "external-surface", UUID.randomUUID(), setOf("PR.DS-02"), outcome, EvidenceStrength.TECHNICALLY_VERIFIED, at,
+    )
+
+    @Test
+    fun `the failed checks of the latest run are counted, earlier runs are history`() {
+        deliver(
+            client,
+            evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2),
+            check(client, EvidenceOutcome.NOT_SATISFIED, T0.minusSeconds(3600)),
+            check(client, EvidenceOutcome.NOT_SATISFIED),
+            check(client, EvidenceOutcome.SATISFIED),
+        )
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].failedChecks") { value(1) } }
+    }
+
+    @Test
+    fun `failed checks of a provider that withdrew its evidence are not counted until it collects again`() {
+        deliver(
+            client,
+            evaluated(client, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 2),
+            check(client, EvidenceOutcome.NOT_SATISFIED),
+            EvidenceWasWithdrawn(client, "external-surface", T0.plusSeconds(60)),
+        )
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].failedChecks") { value(0) } }
+
+        deliver(client, check(client, EvidenceOutcome.NOT_SATISFIED, T0.plusSeconds(120)))
+
+        asConsultant(client.value).andExpect { jsonPath("$.items[0].failedChecks") { value(1) } }
+    }
+
+    @Test
+    fun `a client with failed checks and no evaluation has an entry, with no assessment figures`() {
+        deliver(client, check(client, EvidenceOutcome.NOT_SATISFIED))
+        deliver(otherClient, check(otherClient, EvidenceOutcome.SATISFIED))
+        deliver(notMine, check(notMine, EvidenceOutcome.NOT_SATISFIED))
+
+        asConsultant(client.value, otherClient.value).andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].tenantId") { value(client.value.toString()) }
+            jsonPath("$.items[0].failedChecks") { value(1) }
+            jsonPath("$.items[0].coverage") { value(null as Any?) }
+            jsonPath("$.items[0].lastAssessedAt") { value(null as Any?) }
+            jsonPath("$.items[0].pendingValidations") { value(0) }
+            jsonPath("$.items[0].unavailable") { value(org.hamcrest.Matchers.containsInAnyOrder("openGaps")) }
         }
     }
 
@@ -196,5 +319,37 @@ class PortfolioIntegrationTest {
     @Test
     fun `without a token the portfolio is refused`() {
         mvc.get(PORTFOLIO).andExpect { status { isUnauthorized() } }
+    }
+
+    @Test
+    fun `the portfolio pages through clients ordered by id, and is the plain summary without parameters`() {
+        val clients = (1..3).map { TenantId(UUID.randomUUID()) }
+        clients.forEach { deliver(it, evaluated(it, UUID.randomUUID(), "nis2-qnrcs", T0, coverage = 0.5, gaps = 1)) }
+        val ids = clients.map { it.value }.sorted().map { it.toString() } // UUID order, as the summary sorts
+        val token = clients.map { it.value }.toTypedArray()
+
+        asConsultant(*token).andExpect { jsonPath("$.items.length()") { value(3) }; jsonPath("$.total") { doesNotExist() } }
+        mvc.get("$PORTFOLIO?page=0&pageSize=2") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            status { isOk() }
+            jsonPath("$.total") { value(3) }
+            jsonPath("$.pageSize") { value(2) }
+            jsonPath("$.items[0].tenantId") { value(ids[0]) }
+            jsonPath("$.items[1].tenantId") { value(ids[1]) }
+        }
+        mvc.get("$PORTFOLIO?page=1&pageSize=2") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].tenantId") { value(ids[2]) }
+        }
+        mvc.get("$PORTFOLIO?page=4") { header("Authorization", "Bearer consultant.c-1.${token.joinToString("~")}") }.andExpect {
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.total") { value(3) }
+        }
+    }
+
+    @Test
+    fun `a bad page is a 400 and the clients' people stay refused when paging`() {
+        mvc.get("$PORTFOLIO?page=-1") { header("Authorization", "Bearer consultant.c-1.") }.andExpect { status { isBadRequest() } }
+        mvc.get("$PORTFOLIO?pageSize=101") { header("Authorization", "Bearer consultant.c-1.") }.andExpect { status { isBadRequest() } }
+        mvc.get("$PORTFOLIO?page=0") { header("Authorization", "Bearer responsible.u-1.${client.value}") }.andExpect { status { isForbidden() } }
     }
 }

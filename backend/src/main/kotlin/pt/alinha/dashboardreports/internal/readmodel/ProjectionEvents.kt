@@ -20,6 +20,7 @@ sealed interface ProjectionEvent {
 /**
  * From assessment's `AssessmentEvaluated`, with the Compliance Engine's [coverage] (0..1), [openGaps] (controls not
  * compliant) and [engineVersion], as the event carries them (assessment#50); null when the event has none.
+ * [evaluatedControls] is the engine's denominator (the controls it evaluated), for "N of M controls".
  */
 data class AssessmentWasEvaluated(
     override val tenantId: TenantId,
@@ -30,6 +31,7 @@ data class AssessmentWasEvaluated(
     val coverage: Double? = null,
     val openGaps: Int? = null,
     val engineVersion: String? = null,
+    val evaluatedControls: Int? = null,
 ) : ProjectionEvent
 
 /** From assessment's `RoadmapValidated` (assessment#8): [validatedBy] is the consultant's token `sub`. */
@@ -55,6 +57,16 @@ data class EvidenceWasCollected(
     val controlIds: Set<String>,
     val outcome: EvidenceOutcome,
     val strength: EvidenceStrength,
+    override val occurredAt: Instant,
+) : ProjectionEvent
+
+/**
+ * From the plugin-api's `EvidenceWithdrawn`: [provider] no longer stands behind anything it collected up to
+ * [occurredAt] (inclusive, as in assessment).
+ */
+data class EvidenceWasWithdrawn(
+    override val tenantId: TenantId,
+    val provider: String,
     override val occurredAt: Instant,
 ) : ProjectionEvent
 

@@ -18,6 +18,8 @@ export interface HomeData {
   validated: boolean
   /** The most recently changed assessment, null when there is none or it cannot be read. */
   latest: AssessmentItem | null
+  /** Every assessment, one or more per framework; null when they cannot be read. */
+  assessments: AssessmentItem[] | null
 }
 
 /** The contract's largest page of assessments. */
@@ -59,5 +61,6 @@ export function useHomeData(): HomeData {
     state: summary && canReadAssessment && assessments.data ? homeState(summary, assessments.data.items) : null,
     validated: canReadAssessment && !!assessments.data && anyValidated(assessments.data.items),
     latest: canReadAssessment && assessments.data ? latestAssessment(assessments.data.items) : null,
+    assessments: canReadAssessment && assessments.data ? assessments.data.items : null,
   }
 }

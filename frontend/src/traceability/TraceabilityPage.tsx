@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { ChevronDown, ListTree } from 'lucide-react'
 import { formatDate, useApiQuery } from '@alinha/plugin-sdk'
-import { Badge, Card, Checkbox, EmptyState, ErrorState, Note, PageHeader, SkeletonRows } from '@alinha/ui'
+import { Badge, Card, Checkbox, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, usePaneMode } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import {
   CONTROL_STATUS_LABEL, DEFAULT_FRAMEWORK, LEVEL_LABEL, labelOf, OUTCOME_LABEL, PROVIDER_LABEL, REASON_LABEL,
   REQUIREMENT_STATUS_LABEL, STRENGTH_LABEL, traceabilityPath, type ControlTrace, type RequirementTrace, type Traceability,
 } from './labels'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir as falhas com IA', question: 'Resume, em poucas frases, os requisitos legais desta organização que têm mais falhas e o que está previsto no roadmap para os fechar.' },
+  { label: 'Por onde começar?', question: 'Que requisitos legais desta organização devo tratar primeiro e porquê?' },
+]
 
 /**
  * The consultant's traceability view of one client (alinha#26, FR38, FR39, US39): each legal requirement, the
@@ -13,6 +19,7 @@ import {
  */
 export function TraceabilityPage() {
   const [onlyGaps, setOnlyGaps] = useState(false)
+  const inPane = usePaneMode()
   const path = traceabilityPath(DEFAULT_FRAMEWORK, onlyGaps)
   // The previous answer stays on screen while the filter loads, so the checkbox keeps its focus (no skeleton swap).
   const trace = useApiQuery<Traceability>(['dashboard-reports', 'traceability'], path, {
@@ -27,14 +34,26 @@ export function TraceabilityPage() {
   if (!view && trace.isError) return <>{header}<ErrorState error={trace.error} onRetry={() => void trace.refetch()} /></>
   if (!view) return <>{header}<SkeletonRows rows={6} label="A carregar a rastreabilidade…" /></>
 
+  const onlyGapsFilter = (
+    <Checkbox label="Só requisitos com falhas" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)}
+      disabled={!view.evaluated} />
+  )
+
   return (
     <>
       {header}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-[0.8125rem] text-ink-soft">{view.catalogueTitle} · versão {view.catalogueVersion}</p>
-        <Checkbox label="Só requisitos com falhas" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)}
-          disabled={!view.evaluated} />
-      </div>
+      {view.evaluated && <PageAi questions={AI_QUESTIONS} />}
+      {inPane ? (
+        <details className="mb-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink-soft">Filtros</summary>
+          <div className="mt-2">{onlyGapsFilter}</div>
+        </details>
+      ) : (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <p className="text-[0.8125rem] text-ink-soft">{view.catalogueTitle} · versão {view.catalogueVersion}</p>
+          {onlyGapsFilter}
+        </div>
+      )}
       {!view.evaluated && (
         <Note className="mb-6">
           Esta organização ainda não tem uma avaliação concluída. O estado de cada controlo aparece aqui quando a
@@ -52,7 +71,7 @@ export function TraceabilityPage() {
         )
       ) : (
         <ul role="list" aria-label="Requisitos" aria-busy={trace.isFetching || undefined}
-          className="flex flex-col gap-3">
+          className={inPane ? 'flex flex-col gap-2' : 'flex flex-col gap-3'}>
           {view.requirements.map((r) => <li key={r.id}><Requirement requirement={r} /></li>)}
         </ul>
       )}
@@ -61,10 +80,11 @@ export function TraceabilityPage() {
 }
 
 function Requirement({ requirement: r }: { requirement: RequirementTrace }) {
+  const inPane = usePaneMode()
   return (
     <Card className="p-0">
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-start justify-between gap-4 rounded-[inherit] px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        <summary className={`flex cursor-pointer list-none items-start justify-between gap-3 rounded-[inherit] ${inPane ? 'px-3 py-2.5' : 'px-5 py-4'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`}>
           <span className="flex min-w-0 flex-col gap-1">
             <span className="text-[0.75rem] font-semibold text-muted">{r.id} · {r.reference}</span>
             <span className="text-[0.9375rem] font-semibold text-ink">{r.text}</span>
@@ -77,7 +97,7 @@ function Requirement({ requirement: r }: { requirement: RequirementTrace }) {
           </span>
         </summary>
         <ul role="list" aria-label={`Controlos de ${r.id}`} className="flex flex-col divide-y divide-line-soft border-t border-line-soft">
-          {r.controls.map((c) => <li key={c.id} className="px-5 py-4"><Control control={c} /></li>)}
+          {r.controls.map((c) => <li key={c.id} className={inPane ? 'px-3 py-2.5' : 'px-5 py-4'}><Control control={c} /></li>)}
         </ul>
       </details>
     </Card>

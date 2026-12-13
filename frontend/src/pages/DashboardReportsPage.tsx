@@ -8,6 +8,15 @@ import { endSentence } from '../home/text'
 import { useHomeData } from '../home/useHomeData'
 import { ComplianceOverview } from '../compliance/ComplianceOverview'
 import { ConsultantNextSteps } from '../home/ConsultantNextSteps'
+import { useConsultantWeek } from '../week/useWeekSources'
+import { WeekCard } from '../week/WeekCard'
+import { MeetingPrep } from '../meeting/MeetingPrep'
+import { PageAi, type AiQuestion } from '../PageAi'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir este cliente com IA', question: 'Resume-me, em poucas frases e em linguagem simples, o ponto de situação deste cliente.' },
+  { label: 'O que trato primeiro?', question: 'O que devo tratar primeiro neste cliente e porquê? Responde com pontos curtos.' },
+]
 
 /** Paths relative to the home page (`…/:org/dashboard`). */
 const sibling = (path: string) => `../${path}`
@@ -111,12 +120,14 @@ function Nis2Card({ scope }: { scope: ScopeSummary }) {
   )
 }
 
-function HomeBody({ header, step, fallback, validated, children }: {
+function HomeBody({ header, step, fallback, validated, withAi, children }: {
   header: ReactNode
   step: (state: HomeState) => Step
   fallback: Step
   /** What to show under the step once some assessment is validated (the compliance dashboard, #4). */
   validated?: ReactNode
+  /** Offer the page's AI questions under the header once the state has loaded. */
+  withAi?: boolean
   /** Under the step, whatever the state (the consultant's steps for the client, #21). */
   children?: ReactNode
 }) {
@@ -126,6 +137,7 @@ function HomeBody({ header, step, fallback, validated, children }: {
   return (
     <>
       {header}
+      {withAi && <PageAi questions={AI_QUESTIONS} />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <StepCard step={data.state ? step(data.state) : fallback} />
         <Nis2Card scope={data.scope} />
@@ -133,6 +145,14 @@ function HomeBody({ header, step, fallback, validated, children }: {
       {children}
       {data.validated && validated}
     </>
+  )
+}
+
+function ConsultantWeek() {
+  const week = useConsultantWeek(useHomeData())
+  return (
+    <WeekCard actions={week.actions.map((a) => ({ ...a, to: sibling(a.to), assignTo: sibling(a.assignTo) }))} automatic={week.automatic} isPending={week.isPending}
+      failed={week.failed} onRetry={week.retry} />
   )
 }
 
@@ -144,6 +164,7 @@ export function ConsultantOverviewPage() {
     <HomeBody
       header={<PageHeader title="Visão geral" subtitle={subtitle} />}
       step={consultantStep}
+      withAi
       validated={can('dashboard', 'read') ? <ComplianceOverview audience="consultant" /> : undefined}
       fallback={{
         icon: assessmentIcon,
@@ -152,6 +173,8 @@ export function ConsultantOverviewPage() {
         body: 'Sem acesso à avaliação não é possível mostrar o ponto de situação.',
       }}
     >
+      <MeetingPrep />
+      <ConsultantWeek />
       <ConsultantNextSteps />
     </HomeBody>
   )
