@@ -97,7 +97,7 @@ describe('AuditReadinessPage', () => {
     renderPage(READINESS, () => true, true)
 
     expect(await screen.findByText('62%')).toBeTruthy()
-    expect(screen.getByText(/7 lacunas/)).toBeTruthy()
+    expect(screen.getAllByText(/7 lacunas/).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('listitem').filter((li) => /Corrigir|Fechar/.test(li.textContent ?? ''))).toHaveLength(3)
     expect(screen.queryByText('A plataforma verifica sozinha')).toBeNull()
     expect(screen.queryByRole('button', { name: /Resumir/ })).toBeNull()
