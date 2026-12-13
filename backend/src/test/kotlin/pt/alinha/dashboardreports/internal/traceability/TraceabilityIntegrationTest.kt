@@ -9,7 +9,9 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import pt.alinha.assessment.api.RoadmapActionSummary
 import pt.alinha.core.tenant.TenantContext
+import java.time.LocalDate
 import java.util.UUID
 
 private const val TRACE = "/api/dashboard-reports/traceability/nis2-qnrcs"
@@ -25,6 +27,7 @@ class TraceabilityIntegrationTest {
 
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var results: FakeControlResults
+    @Autowired private lateinit var assessment: FakeRoadmapAssessmentApi
     @Autowired private lateinit var tenants: TenantContext
 
     private val client = UUID.randomUUID()
@@ -33,6 +36,13 @@ class TraceabilityIntegrationTest {
     @BeforeEach
     fun evaluatedClient() {
         results.context = tenants
+        assessment.context = tenants
+        assessment.byTenant[client] = listOf(
+            RoadmapActionSummary(UUID.randomUUID(), "CTRL-C", "Testar a recuperação das cópias", "todo", LocalDate.of(2027, 1, 31)),
+        )
+        assessment.byTenant[other] = listOf(
+            RoadmapActionSummary(UUID.randomUUID(), "CTRL-C", "Ação de outro cliente", "todo", null),
+        )
         // REQ-1 (CTRL-A, CTRL-B) compliant; REQ-2 (CTRL-B, CTRL-C) a gap through CTRL-C.
         results.byTenant[client] = EvaluatedControls(
             1, "controls-2026.11-v1",
@@ -68,6 +78,19 @@ class TraceabilityIntegrationTest {
             jsonPath("$.requirements[0].status") { value("compliant") }
             jsonPath("$.requirements[1].status") { value("gap") }
             jsonPath("$.requirements[1].controls[1].reason") { value("ANSWERED_NO") }
+        }
+    }
+
+    @Test
+    fun `a control with a gap shows its roadmap actions, and never another client's`() {
+        asConsultant(TRACE).andExpect {
+            status { isOk() }
+            jsonPath("$.requirements[1].controls[1].id") { value("CTRL-C") }
+            jsonPath("$.requirements[1].controls[1].actions.length()") { value(1) }
+            jsonPath("$.requirements[1].controls[1].actions[0].title") { value("Testar a recuperação das cópias") }
+            jsonPath("$.requirements[1].controls[1].actions[0].status") { value("todo") }
+            jsonPath("$.requirements[1].controls[1].actions[0].dueDate") { value("2027-01-31") }
+            content { string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Ação de outro cliente"))) }
         }
     }
 

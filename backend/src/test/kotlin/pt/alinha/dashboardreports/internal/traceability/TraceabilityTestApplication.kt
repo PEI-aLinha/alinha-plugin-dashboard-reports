@@ -12,6 +12,9 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import pt.alinha.assessment.api.AssessmentApi
+import pt.alinha.assessment.api.RoadmapActionSummary
+import pt.alinha.assessment.api.RoadmapDeadlines
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
@@ -41,11 +44,14 @@ import pt.alinha.dashboardreports.internal.web.TraceabilityProblems
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     CatalogueRegistry::class,
-    DashboardReportsPlugin::class, TraceabilityService::class, TraceabilityController::class, TraceabilityProblems::class,
+    DashboardReportsPlugin::class, TraceabilityService::class, AssessmentRoadmapActions::class, TraceabilityController::class, TraceabilityProblems::class,
 )
 class TraceabilityTestApplication {
     @Bean
     fun controlResults() = FakeControlResults()
+
+    @Bean
+    fun assessmentApi() = FakeRoadmapAssessmentApi()
 
     @Bean
     @Primary
@@ -72,6 +78,17 @@ class FakeControlResults : ControlResults {
 
     override fun latest(framework: String): EvaluatedControls? =
         if (framework == this.framework) byTenant[context.current().value] else null
+}
+
+/** The assessment plugin's roadmap actions per tenant, as the real one answers: the tenant comes from the request. */
+class FakeRoadmapAssessmentApi : AssessmentApi {
+    val byTenant: MutableMap<UUID, List<RoadmapActionSummary>> = ConcurrentHashMap()
+    lateinit var context: TenantContext
+
+    override fun roadmapDeadlines(): RoadmapDeadlines = RoadmapDeadlines.NONE
+
+    override fun roadmapActions(framework: String): List<RoadmapActionSummary> =
+        if (framework == "nis2-qnrcs") byTenant[context.current().value].orEmpty() else emptyList()
 }
 
 object TraceabilityDatabase {

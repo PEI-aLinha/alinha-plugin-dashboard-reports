@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.web.ErrorResponseException
 import pt.alinha.assessment.api.AssessmentApi
+import pt.alinha.assessment.api.RoadmapActionSummary
 import pt.alinha.assessment.api.RoadmapDeadlines
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
@@ -87,6 +88,8 @@ class FakeAssessmentApi(private val tenants: TenantContext) : AssessmentApi {
         if (down) throw IllegalStateException("the roadmap could not be read")
         return byTenant[tenants.current().value] ?: RoadmapDeadlines.NONE
     }
+
+    override fun roadmapActions(framework: String): List<RoadmapActionSummary> = emptyList()
 }
 
 class FakeUserDirectory : UserDirectory {

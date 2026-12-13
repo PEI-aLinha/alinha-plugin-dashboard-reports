@@ -10,8 +10,8 @@ import java.util.UUID
  * defaults below), and the page shows that the data is still to come:
  *   - control results: [EngineControlResults], over the core's EvaluationResults (alinha#177) that assessment
  *     implements (assessment#27, #44)
- *   - roadmap actions: still to come, from the assessment plugin's roadmap (assessment#6; the core's RoadmapActions
- *     has ids only, no title, status or due date)
+ *   - roadmap actions: [AssessmentRoadmapActions], over the assessment plugin's public API (`AssessmentApi`; the
+ *     core's RoadmapActions has ids only, no title, status or due date)
  *   - evidence: this plugin's read model of EvidenceCollected (ComplianceSummaryQuery, dashboard-reports#2)
  * A real implementation is a bean of the same interface: TraceabilityService takes it when there is one.
  *
