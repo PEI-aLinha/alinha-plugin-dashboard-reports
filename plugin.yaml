@@ -15,7 +15,8 @@ consumes:         # events it consumes (read models, #2)
   - ComplianceStateChanged   # a point of the score history (dashboard-reports#12)
   - EvidenceWithdrawn   # a provider's earlier evidence stops counting until it collects again
 # uses (synchronous, api package only): assessment, whose AssessmentApi gives the portfolio each client's late roadmap
-# actions, next date and owner. Optional at run time (ADR 0012): without it those figures are marked unavailable. Not a
+# actions, next date and owner, and the traceability view each control's roadmap actions (title, status, due date).
+# Optional at run time (ADR 0012): without it those figures are marked unavailable and the actions show as none. Not a
 # modelled key yet (alinha docs/adr/0012-plugin-to-plugin-api-dependencies.md); build.gradle.kts holds the dependency.
 # RBAC resources. Which role gets each one lives only in DashboardReportsPlugin.kt (rolePermissions).
 permissions:

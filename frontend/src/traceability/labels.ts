@@ -30,6 +30,13 @@ export const REASON_LABEL: Record<string, string> = {
   'evidence-failed': 'A verificação nos sistemas mostra uma falha',
 }
 
+/** `RoadmapAction.status`, in the contract's wire values. */
+export const ACTION_STATUS_LABEL: Record<string, string> = {
+  todo: 'Por fazer',
+  'in-progress': 'Em curso',
+  done: 'Concluída',
+}
+
 export const OUTCOME_LABEL: Record<TraceEvidence['outcome'], string> = {
   SATISFIED: 'Confirma o controlo',
   NOT_SATISFIED: 'Mostra uma falha',
