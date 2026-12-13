@@ -49,10 +49,10 @@ export function ComplianceOverview({ audience = 'client' }: { audience?: Audienc
         {!inPane && <ExportReport />}
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary}>
+        <Widget icon={<Gauge className="size-4" aria-hidden />} title="Cobertura por regulamento" state={summary} openInPane>
           {(d) => <Coverage dashboard={d} roadmap={roadmap.missing || roadmap.isError ? undefined : roadmap.data} />}
         </Widget>
-        <Widget icon={<Users className="size-4" aria-hidden />} title="Pontuação por área" state={summary}>
+        <Widget icon={<Users className="size-4" aria-hidden />} title="Pontuação por área" state={summary} openInPane>
           {(d) => <AreaScoresBody frameworks={d.frameworks} />}
         </Widget>
         {!inPane && <ScoreTrendCard />}
@@ -120,7 +120,9 @@ interface WidgetState<T> {
 }
 
 /** One card: its title, then loading, a short failure with a retry, the [missing] text or the content. */
-function Widget<T>({ icon, title, state, missing, children }: {
+function Widget<T>({ icon, title, state, missing, children, openInPane = false }: {
+  /** Beside the chat the widget is a folded row; this one starts open. */
+  openInPane?: boolean
   icon: ReactNode
   title: string
   state: WidgetState<T>
@@ -142,8 +144,19 @@ function Widget<T>({ icon, title, state, missing, children }: {
   } else if (state.isPending || state.data === undefined) {
     body = <div role="status" aria-label={`A carregar ${title.toLocaleLowerCase('pt-PT')}`} className="flex flex-col gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /></div>
   } else body = children(state.data)
+  if (inPane) {
+    return (
+      <details open={openInPane} className="group rounded-[12px] border border-line-soft bg-paper px-3 py-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">
+          <span className="grid size-6 place-items-center rounded-[6px] bg-brand-soft text-brand">{icon}</span>
+          {title}
+        </summary>
+        <div className="mt-2">{body}</div>
+      </details>
+    )
+  }
   return (
-    <Card className={inPane ? 'flex flex-col gap-2 px-3 py-2.5' : 'flex flex-col gap-3 px-5 py-4'}>
+    <Card className="flex flex-col gap-3 px-5 py-4">
       <h3 className="flex items-center gap-2 text-[0.9375rem] font-bold">
         <span className="grid size-7 place-items-center rounded-[8px] bg-brand-soft text-brand">{icon}</span>
         {title}
