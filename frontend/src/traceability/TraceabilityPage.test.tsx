@@ -23,7 +23,7 @@ const EVALUATED: Traceability = {
       controls: [
         {
           id: 'GR.CO-3-B', title: 'Requisitos legais identificados', level: 'basic', status: 'gap', reason: 'answered-no',
-          actions: [{ id: 'a1', title: 'Fazer o inventário das obrigações legais', status: 'open', dueDate: '2026-12-15' }],
+          actions: [{ id: 'a1', title: 'Fazer o inventário das obrigações legais', status: 'in-progress', dueDate: '2026-12-15' }],
           evidence: [{
             provider: 'code-repository', evidenceId: 'e1', outcome: 'NOT_SATISFIED', strength: 'TECHNICALLY_VERIFIED',
             collectedAt: '2026-11-25T10:00:00Z',
@@ -82,6 +82,7 @@ describe('TraceabilityPage', () => {
     expect(within(controls).getByText('Respondeu que não')).toBeTruthy()
     expect(within(controls).getByText(/nível Básico/)).toBeTruthy()
     expect(within(controls).getByText('Fazer o inventário das obrigações legais')).toBeTruthy()
+    expect(within(controls).getByText('Em curso')).toBeTruthy()
     expect(within(controls).getByText('Mostra uma falha')).toBeTruthy()
     expect(within(controls).getByText(/Repositório de código, verificado nos sistemas/)).toBeTruthy()
   })

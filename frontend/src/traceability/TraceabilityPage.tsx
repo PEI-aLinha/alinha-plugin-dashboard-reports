@@ -4,7 +4,7 @@ import { formatDate, useApiQuery } from '@alinha/plugin-sdk'
 import { Badge, Card, Checkbox, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, usePaneMode } from '@alinha/ui'
 import { PageAi, type AiQuestion } from '../PageAi'
 import {
-  CONTROL_STATUS_LABEL, DEFAULT_FRAMEWORK, LEVEL_LABEL, labelOf, OUTCOME_LABEL, PROVIDER_LABEL, REASON_LABEL,
+  ACTION_STATUS_LABEL, CONTROL_STATUS_LABEL, DEFAULT_FRAMEWORK, LEVEL_LABEL, labelOf, OUTCOME_LABEL, PROVIDER_LABEL, REASON_LABEL,
   REQUIREMENT_STATUS_LABEL, STRENGTH_LABEL, traceabilityPath, type ControlTrace, type RequirementTrace, type Traceability,
 } from './labels'
 
@@ -125,7 +125,10 @@ function Control({ control: c }: { control: ControlTrace }) {
           ) : (
             <ul role="list" className="flex flex-col gap-1 text-[0.8125rem]">
               {c.actions.map((a) => (
-                <li key={a.id}>{a.title}{a.dueDate && <span className="text-ink-soft"> · até {formatDate(a.dueDate)}</span>}</li>
+                <li key={a.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{a.title}{a.dueDate && <span className="text-ink-soft"> · até {formatDate(a.dueDate)}</span>}</span>
+                  <Badge tone="neutral">{labelOf(ACTION_STATUS_LABEL, a.status)}</Badge>
+                </li>
               ))}
             </ul>
           )}
